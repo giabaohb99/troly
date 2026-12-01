@@ -172,3 +172,44 @@ def test_member_stops_at_monthly_ai_budget(client, user, monkeypatch):
     assert resp.status_code == 429 and resp.json()["data"]["code"] == "AI_BUDGET_EXCEEDED"
     status = client.get("/api/v1/chat/status", headers=member_h).json()["data"]
     assert status["monthly_limit_usd"] == 0.0
+
+
+def test_gym_single_sign_on_link(client, user, monkeypatch):
+    """QĐ-64: chủ liên kết tài khoản gym cho từng người; /gym-link trả link có vé ký đúng, sống ngắn."""
+    import base64
+    import hashlib
+    import hmac
+    import json
+
+    from app.core.config import get_settings
+
+    secret = "khoa-sso-thu-0123456789abcdef"
+    monkeypatch.setattr(get_settings(), "gym_sso_secret", secret)
+    owner_h = _bearer(client, OWNER)
+    assert client.get("/api/v1/gym-link", headers=owner_h).json()["data"]["linked"] is False
+
+    linked = client.put(f"/api/v1/accounts/{user.user_id}/gym", json={"gym_username": "Bao"}, headers=owner_h)
+    assert linked.status_code == 200 and linked.json()["data"]["account"]["gym_username"] == "bao"
+    data = client.get("/api/v1/gym-link", headers=owner_h).json()["data"]
+    assert data["linked"] and data["url"].startswith("https://gym.baohuynh.io.vn/sso#t=")
+    body, sig = data["url"].split("#t=")[1].split(".")
+    pad = lambda s: s + "=" * (-len(s) % 4)  # noqa: E731
+    expected = hmac.new(secret.encode(), body.encode(), hashlib.sha256).digest()
+    assert base64.urlsafe_b64decode(pad(sig)) == expected
+    payload = json.loads(base64.urlsafe_b64decode(pad(body)))
+    assert payload["u"] == "bao" and 0 < payload["exp"] - __import__("time").time() <= 130
+
+    # Người nhà không tự trỏ sang tài khoản gym nào được; chưa liên kết thì chỉ có link thường.
+    account, temp = _create_member(client, owner_h)
+    member_h = _bearer(client, {"email": "methu", "password": temp})
+    client.post(
+        "/api/v1/auth/change-password",
+        json={"current_password": temp, "new_password": "matkhau-cua-me-1"},
+        headers=member_h,
+    )
+    put = client.put(f"/api/v1/accounts/{account['id']}/gym", json={"gym_username": "bao"}, headers=member_h)
+    assert put.status_code == 403
+    assert client.get("/api/v1/gym-link", headers=member_h).json()["data"] == {
+        "url": "https://gym.baohuynh.io.vn",
+        "linked": False,
+    }

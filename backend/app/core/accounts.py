@@ -124,6 +124,7 @@ def serialize_account(session: Session, user: User) -> dict:
         "name": user.name,
         "email": user.email,
         "username": user.username,
+        "gym_username": user.gym_username,
         "role": user.role,
         "disabled": user.disabled_at is not None,
         "must_change_password": user.must_change_password,
@@ -241,3 +242,20 @@ def find_account(session: Session, owner_id: int, key: str) -> dict:
     if len(exact) > 1:
         raise ValidationError(f"Có {len(exact)} tài khoản khớp, nói rõ tên đăng nhập.")
     return serialize_account(session, exact[0])
+
+
+GYM_USERNAME_RE = re.compile(r"^[a-z0-9._-]{1,50}$")
+
+
+def set_gym_username(session: Session, owner_id: int, account_id: int, gym_username: str | None) -> dict:
+    """Liên kết tài khoản với một tài khoản bên app gym (QĐ-64). Trống thì gỡ liên kết."""
+    _require_owner(session, owner_id)
+    user = _member(session, account_id)
+    value = (gym_username or "").strip().lower() or None
+    if value is not None and not GYM_USERNAME_RE.match(value):
+        raise ValidationError(
+            fields={"gym_username": "Tên đăng nhập gym chỉ gồm chữ không dấu, số, dấu chấm, gạch."}
+        )
+    user.gym_username = value
+    session.flush()
+    return serialize_account(session, user)

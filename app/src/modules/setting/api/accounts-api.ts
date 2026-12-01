@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPost } from '@/core/api/http-client'
+import { apiDelete, apiGet, apiPost, apiPut } from '@/core/api/http-client'
 
 // Tài khoản người nhà (QĐ-62), chỉ chủ gọi được.
 
@@ -14,6 +14,8 @@ export interface Account {
   name: string
   username: string | null
   email: string | null
+  // QĐ-64: tài khoản bên app gym để đăng nhập một lần.
+  gym_username: string | null
   role: 'owner' | 'member'
   disabled: boolean
   must_change_password: boolean
@@ -45,6 +47,10 @@ export function resetAccountPassword(id: number): Promise<AccountWithPassword> {
 
 export function setAccountDisabled(id: number, disabled: boolean): Promise<{ account: Account }> {
   return apiPost<{ account: Account }>(`/accounts/${id}/disabled`, { disabled })
+}
+
+export function setAccountGym(id: number, gymUsername: string): Promise<{ account: Account }> {
+  return apiPut<{ account: Account }>(`/accounts/${id}/gym`, { gym_username: gymUsername.trim() || null })
 }
 
 export function revokeAccountSession(sessionId: number): Promise<null> {

@@ -41,6 +41,8 @@ class User(TimestampMixin, Base):
     # Mật khẩu tạm lúc cấp tài khoản: mã hóa, chỉ chủ xem lại được, xóa khi người dùng tự đổi mật khẩu.
     temp_password_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
     temp_password_key_version: Mapped[int | None] = mapped_column(SmallInteger)
+    # QĐ-64: tên đăng nhập bên app gym để đăng nhập một lần; chỉ chủ đặt (không để người nhà tự trỏ sang gym người khác).
+    gym_username: Mapped[str | None] = mapped_column(Text)
 
 
 class AuthSession(UserOwnedMixin, Base):

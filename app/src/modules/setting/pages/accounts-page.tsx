@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { Copy, Eye, KeyRound, Loader2, Lock, LogOut, Monitor, Smartphone, Unlock, UserPlus } from 'lucide-react'
+import { Copy, Dumbbell, Eye, KeyRound, Loader2, Lock, LogOut, Monitor, Smartphone, Unlock, UserPlus } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -11,6 +11,7 @@ import {
   resetAccountPassword,
   revokeAccountSession,
   setAccountDisabled,
+  setAccountGym,
   type Account,
 } from '@/modules/setting/api/accounts-api'
 import { SubPage } from '@/modules/setting/components/sub-page'
@@ -142,6 +143,8 @@ function AccountCard({
         </div>
       </div>
 
+      <GymLinkRow account={account} onChanged={onChanged} />
+
       <div className="flex flex-col gap-1.5">
         <p className="text-xs font-medium text-muted-foreground">
           {account.sessions.length ? `Đang đăng nhập ở ${account.sessions.length} nơi` : 'Không đăng nhập ở đâu'}
@@ -218,6 +221,65 @@ function AccountCard({
         </div>
       )}
     </section>
+  )
+}
+
+// Liên kết tài khoản gym (QĐ-64): mở mục Tập gym là tự đăng nhập vào đúng tài khoản này bên app gym.
+function GymLinkRow({ account, onChanged }: { account: Account; onChanged: () => void }) {
+  const [editing, setEditing] = useState(false)
+  const [value, setValue] = useState(account.gym_username ?? '')
+  const save = useMutation({
+    mutationFn: () => setAccountGym(account.id, value),
+    onSuccess: () => {
+      setEditing(false)
+      onChanged()
+      toast.success(value.trim() ? 'Đã liên kết tài khoản gym.' : 'Đã gỡ liên kết gym.')
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  })
+  if (!editing) {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setValue(account.gym_username ?? '')
+          setEditing(true)
+        }}
+        className="flex items-center gap-2 self-start text-sm text-muted-foreground"
+      >
+        <Dumbbell className="size-4" />
+        {account.gym_username ? `Tài khoản gym: ${account.gym_username}` : 'Chưa liên kết tài khoản gym'}
+        <span className="font-medium text-primary">{account.gym_username ? 'Sửa' : 'Liên kết'}</span>
+      </button>
+    )
+  }
+  return (
+    <form
+      className="flex items-center gap-2"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!save.isPending) save.mutate()
+      }}
+    >
+      <Dumbbell className="size-4 shrink-0 text-muted-foreground" />
+      <Input
+        aria-label="Tên đăng nhập bên app gym"
+        placeholder="tên đăng nhập bên app gym"
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        value={value}
+        maxLength={50}
+        onChange={(e) => setValue(e.target.value.toLowerCase())}
+        className="h-8"
+      />
+      <Button type="submit" size="sm" disabled={save.isPending}>
+        Lưu
+      </Button>
+      <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>
+        Hủy
+      </Button>
+    </form>
   )
 }
 

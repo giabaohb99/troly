@@ -4,11 +4,13 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.core import accounts
+from app.core import accounts, gym_sso
 from app.core.auth import get_current_user
+from app.core.config import get_settings
 from app.core.context import UserContext
 from app.core.db import get_session
 from app.core.errors import ok
+from app.core.models import User
 
 router = APIRouter()
 
@@ -21,6 +23,10 @@ class CreateAccountIn(BaseModel):
 
 class DisableIn(BaseModel):
     disabled: bool
+
+
+class GymLinkIn(BaseModel):
+    gym_username: str | None = Field(default=None, max_length=50)
 
 
 @router.get("/accounts")
@@ -76,3 +82,26 @@ def delete_account_session(
 ) -> dict:
     accounts.revoke_session(session, user.user_id, session_id)
     return ok(None, "Đã đăng xuất máy đó.")
+
+
+@router.put("/accounts/{account_id}/gym")
+def put_gym_link(
+    account_id: int,
+    body: GymLinkIn,
+    user: UserContext = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> dict:
+    account = accounts.set_gym_username(session, user.user_id, account_id, body.gym_username)
+    return ok({"account": account}, "Đã lưu tài khoản gym.")
+
+
+# Ai cũng gọi được (không nằm dưới /accounts): link mở app gym, có vé đăng nhập một lần nếu chủ đã liên kết.
+@router.get("/gym-link")
+def get_gym_link(
+    user: UserContext = Depends(get_current_user), session: Session = Depends(get_session)
+) -> dict:
+    s = get_settings()
+    gym_username = session.get(User, user.user_id).gym_username
+    if not s.gym_sso_secret or not gym_username:
+        return ok({"url": s.gym_public_url, "linked": False})
+    return ok({"url": gym_sso.sso_url(s.gym_public_url, s.gym_sso_secret, gym_username), "linked": True})

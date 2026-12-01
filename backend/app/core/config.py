@@ -83,6 +83,9 @@ class Settings(BaseSettings):
     # Hạn mức chi phí AI mỗi tháng của một tài khoản người nhà (QĐ-63, thay giới hạn 60 câu mỗi ngày của QĐ-62);
     # chạm mức thì trợ lý tạm ngưng tới đầu tháng sau. Chủ không bị chặn.
     member_monthly_usd: float = 30.0
+    # Đăng nhập một lần sang app gym (QĐ-64): khóa chung, trùng SSO_SECRET trong .env của gymcanhan. Trống thì tắt.
+    gym_sso_secret: str = ""
+    gym_public_url: str = "https://gym.baohuynh.io.vn"
     rate_user_per_min: int = 300
 
     @property
