@@ -133,3 +133,19 @@
     margin: 0;
   }
 }
+
+/* Màn xem tệp Word (QĐ-69): bỏ lề trang A4 của docx-preview, khung thẻ đã có lề; chữ xuống dòng theo màn hình. */
+.docx-view section.docx {
+  padding: 0 !important;
+  width: auto !important;
+  min-height: 0 !important;
+  box-shadow: none !important;
+  margin: 0 !important;
+}
+.docx-view table {
+  max-width: 100%;
+}
+.docx-view img {
+  max-width: 100%;
+  height: auto;
+}

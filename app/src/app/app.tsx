@@ -26,7 +26,7 @@ const ZaloChatPage = lazyPage(() => import('@/modules/inbox/pages/zalo-chat-page
 const ZaloNewPage = lazyPage(() => import('@/modules/inbox/pages/zalo-new-page').then((m) => m.ZaloNewPage))
 const ConnectorsPage = lazyPage(() => import('@/modules/setting/pages/connectors-page').then((m) => m.ConnectorsPage))
 const ConnectorPage = lazyPage(() => import('@/modules/setting/pages/connector-page').then((m) => m.ConnectorPage))
-const MarkdownPage = lazyPage(() => import('@/modules/file/pages/markdown-page').then((m) => m.MarkdownPage))
+const FileViewPage = lazyPage(() => import('@/modules/file/pages/file-view-page').then((m) => m.FileViewPage))
 const EmailThreadPage = lazyPage(() => import('@/modules/inbox/pages/email-thread-page').then((m) => m.EmailThreadPage))
 const EmailComposePage = lazyPage(() => import('@/modules/inbox/pages/email-compose-page').then((m) => m.EmailComposePage))
 const ConversationPage = lazyPage(() => import('@/modules/inbox/pages/conversation-page').then((m) => m.ConversationPage))
@@ -118,7 +118,7 @@ export function App() {
                 <Route path="chi-tieu" element={<ExpensePage />} />
                 <Route path="cai-dat" element={<SettingsPage />} />
                 <Route path="hop-tin" element={<InboxPage />} />
-                <Route path="xem-tep/:fileId" element={<MarkdownPage />} />
+                <Route path="xem-tep/:fileId" element={<FileViewPage />} />
                 <Route path="hop-tin/email/soan" element={<EmailComposePage />} />
                 <Route path="hop-tin/email/:threadId" element={<EmailThreadPage />} />
                 <Route path="hop-tin/:conversationKey" element={<ConversationPage />} />

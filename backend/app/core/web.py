@@ -19,7 +19,8 @@ CSP = "; ".join(
         "media-src 'self' blob: https:",
         "font-src 'self' data:",
         "connect-src 'self' https:",
-        "frame-src https://gym.baohuynh.io.vn https://www.youtube-nocookie.com https://www.youtube.com",
+        # blob: cho trình xem PDF của trình duyệt trong màn xem tệp (QĐ-69).
+        "frame-src blob: https://gym.baohuynh.io.vn https://www.youtube-nocookie.com https://www.youtube.com",
         "frame-ancestors 'none'",
         "base-uri 'self'",
         "form-action 'self'",
