@@ -39,10 +39,13 @@ const NotifySettingsPage = lazyPage(() => import('@/modules/setting/pages/notify
 const TripSettingsPage = lazyPage(() => import('@/modules/setting/pages/trip-settings-page').then((m) => m.TripSettingsPage))
 const TripListPage = lazyPage(() => import('@/modules/trip/pages/trip-list-page').then((m) => m.TripListPage))
 const TripPage = lazyPage(() => import('@/modules/trip/pages/trip-page').then((m) => m.TripPage))
+const AccountsPage = lazyPage(() => import('@/modules/setting/pages/accounts-page').then((m) => m.AccountsPage))
 const ReportPage = lazyPage(() => import('@/modules/report/pages/report-page').then((m) => m.ReportPage))
 const GymPage = lazyPage(() => import('@/modules/gym/pages/gym-page').then((m) => m.GymPage))
 
-const isAuthError = (error: unknown) => error instanceof ApiError && error.status === 401
+// 401, hoặc tài khoản bị khóa, hoặc phải đổi mật khẩu tạm (QĐ-62): hỏi lại phiên để RequireAuth xử lý.
+const AUTH_CODES = new Set(['ACCOUNT_DISABLED', 'PASSWORD_CHANGE_REQUIRED'])
+const isAuthError = (error: unknown) => error instanceof ApiError && (error.status === 401 || AUTH_CODES.has(error.code ?? ''))
 
 const queryClient: QueryClient = new QueryClient({
   // Phiên hỏng (401 sau khi đã thử làm mới): hỏi lại phiên để RequireAuth đưa về màn đăng nhập.
@@ -116,6 +119,7 @@ export function App() {
                 <Route path="cai-dat/hop-tin" element={<InboxSettingsPage />} />
                 <Route path="cai-dat/thong-bao" element={<NotifySettingsPage />} />
                 <Route path="cai-dat/lich-trinh" element={<TripSettingsPage />} />
+                <Route path="cai-dat/tai-khoan" element={<FeatureGate flag="owner"><AccountsPage /></FeatureGate>} />
                 {/* Zalo đầy đủ qua bridge (QĐ-52) chỉ khi cờ zalo_bridge bật. */}
                 <Route path="cai-dat/zalo" element={<FeatureGate flag="zalo_bridge"><ZaloSettingsPage /></FeatureGate>} />
                 <Route path="zalo/moi" element={<FeatureGate flag="zalo_bridge" fallback="/hop-tin"><ZaloNewPage /></FeatureGate>} />

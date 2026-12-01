@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
-import { BellRing, ChevronRight, MessageSquareText, Plug, Palette, Cloud, Coins, Download, FileText, History, Inbox, Loader2, LogOut, RefreshCw, Route, ShieldCheck, Smartphone } from 'lucide-react'
+import { BellRing, ChevronRight, MessageSquareText, Plug, Palette, Cloud, Coins, Download, FileText, History, Inbox, Loader2, LogOut, RefreshCw, Route, ShieldCheck, Smartphone, Users } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -93,7 +93,10 @@ export function SettingsPage() {
 
       <div className="divide-y rounded-2xl border bg-card">
         <LinkRow icon={ShieldCheck} title="Thiết lập máy" text="Quyền, pin, Samsung, app được nghe, kiểm tra máy" onClick={() => navigate('/thiet-lap')} />
-        <LinkRow icon={Cloud} title="Kết nối Google" text={googleText} warn={needsReconnect(google.data) || !!google.data?.failed_outbox_count} onClick={() => navigate('/cai-dat/google')} />
+        {features.owner && <LinkRow icon={Users} title="Tài khoản" text="Cấp tài khoản người nhà, ai đang đăng nhập, khóa" onClick={() => navigate('/cai-dat/tai-khoan')} />}
+        {features.google && (
+          <LinkRow icon={Cloud} title="Kết nối Google" text={googleText} warn={needsReconnect(google.data) || !!google.data?.failed_outbox_count} onClick={() => navigate('/cai-dat/google')} />
+        )}
         <LinkRow icon={BellRing} title="Thông báo" text="Nhắc mặc định, âm thanh, giờ yên lặng, loại thông báo" onClick={() => navigate('/cai-dat/thong-bao')} />
         <LinkRow icon={Inbox} title="Hộp tin" text="Người quan trọng, từ khóa gấp, quyền đọc của trợ lý" onClick={() => navigate('/cai-dat/hop-tin')} />
         <LinkRow icon={Route} title="Lịch trình" text="Luật đánh giá chuyến, giờ phà quen" onClick={() => navigate('/cai-dat/lich-trinh')} />

@@ -20,9 +20,9 @@ from app.core import clock
 from app.core.config import get_settings
 from app.core.errors import NotFoundError, UnauthorizedError, ValidationError
 from app.modules.chat import service as chat_service
+from app.modules.claude_job.models import ClaudeJob
 from app.modules.file import service as file_service
 from app.modules.memory import service as memory_service
-from app.modules.claude_job.models import ClaudeJob
 
 TEXT_MAX = 8000
 RESULT_MAX = 6000

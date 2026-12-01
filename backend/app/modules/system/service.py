@@ -124,7 +124,7 @@ def system_status(session: Session, user: UserContext) -> dict:
         "silent_devices": silent,
         "client_errors_24h": client_errors,
         # Cờ tính năng dở: app ẩn mục khi tắt (gym, connectors, zalo_bridge).
-        "features": features(),
+        "features": features(getattr(user, "role", "owner")),
     }
 
 

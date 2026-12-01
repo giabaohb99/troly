@@ -29,6 +29,9 @@ export function screenToRoute(screen: string, params: Record<string, string | nu
       return p.task_id ? `/lich/viec/${p.task_id}` : '/lich?tab=viec'
     case 'settings_google':
       return '/cai-dat/google'
+    // Tài khoản người nhà (QĐ-62): thẻ Xem mật khẩu tạm của công cụ tao_tai_khoan.
+    case 'settings_accounts':
+      return p.account_id ? `/cai-dat/tai-khoan?id=${p.account_id}` : '/cai-dat/tai-khoan'
     case 'settings_listened_apps':
     case 'settings_device_check':
       return '/thiet-lap'

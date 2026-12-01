@@ -9,6 +9,9 @@ export interface User {
   name: string
   email: string
   timezone: string
+  // QĐ-62: chủ hoặc người nhà; người nhà nhận mật khẩu tạm và phải đổi ở lần đăng nhập đầu.
+  role?: 'owner' | 'member'
+  must_change_password?: boolean
 }
 
 export async function login(email: string, password: string): Promise<User> {
@@ -25,6 +28,10 @@ export async function fetchMe(): Promise<User | null> {
   return apiGet<User>('/auth/me')
 }
 
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  await apiPost('/auth/change-password', { current_password: currentPassword, new_password: newPassword })
+}
+
 export async function logout(): Promise<void> {
   try {
     await apiPost('/auth/logout')
@@ -38,8 +45,33 @@ export function describeDevice(userAgent = navigator.userAgent) {
   const android = userAgent.match(/Android\s+([\d.]+);\s*([^;)]+)/)
   const model = android ? android[2].replace(/\s+Build.*$/, '').trim() : 'Trình duyệt'
   const manufacturer = /^SM-|samsung/i.test(model) ? 'samsung' : android ? 'android' : 'web'
-  const name = /^SM-S93/.test(model) ? 'Galaxy S25+' : android ? model : 'Trình duyệt'
+  const name = /^SM-S93/.test(model) ? 'Galaxy S25+' : android ? model : describeBrowser(userAgent)
   return { name, model, manufacturer, osVersion: android ? `Android ${android[1]}` : 'web' }
+}
+
+// Tên trình duyệt cho danh sách máy đang đăng nhập (QĐ-62), ví dụ "Chrome trên Windows".
+export function describeBrowser(userAgent: string): string {
+  const browser = /Edg\//.test(userAgent)
+    ? 'Edge'
+    : /OPR\//.test(userAgent)
+      ? 'Opera'
+      : /Firefox\//.test(userAgent)
+        ? 'Firefox'
+        : /Chrome\//.test(userAgent)
+          ? 'Chrome'
+          : /Safari\//.test(userAgent)
+            ? 'Safari'
+            : 'Trình duyệt'
+  const os = /Windows/.test(userAgent)
+    ? 'Windows'
+    : /Mac OS X|Macintosh/.test(userAgent)
+      ? /iPhone|iPad/.test(userAgent)
+        ? 'iPhone'
+        : 'Mac'
+      : /Linux/.test(userAgent)
+        ? 'Linux'
+        : ''
+  return os ? `${browser} trên ${os}` : browser
 }
 
 // Đăng ký điện thoại một lần sau lần đăng nhập đầu; mã thiết bị trả một lần, cất qua plugin Secure

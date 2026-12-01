@@ -7,15 +7,25 @@ export interface Features {
   gym: boolean
   connectors: boolean
   zalo_bridge: boolean
+  // QĐ-62: tài khoản chủ (đại ca); người nhà thấy tắt Google, kết nối, Zalo, gym và không có màn Tài khoản.
+  google: boolean
+  owner: boolean
 }
 
-export const FEATURES_OFF: Features = { gym: false, connectors: false, zalo_bridge: false }
+export const FEATURES_OFF: Features = { gym: false, connectors: false, zalo_bridge: false, google: false, owner: false }
 export const FEATURES_KEY = ['system', 'features'] as const
 
 export function readFeatures(status: unknown): Features {
   const raw = (status as { features?: Partial<Record<keyof Features, unknown>> } | null)?.features
   if (!raw || typeof raw !== 'object') return FEATURES_OFF
-  return { gym: raw.gym === true, connectors: raw.connectors === true, zalo_bridge: raw.zalo_bridge === true }
+  return {
+    gym: raw.gym === true,
+    connectors: raw.connectors === true,
+    zalo_bridge: raw.zalo_bridge === true,
+    // Máy chủ cũ chưa có cờ google, owner: chỉ có một người dùng là chủ.
+    google: raw.google !== false,
+    owner: raw.owner !== false,
+  }
 }
 
 function useFeaturesQuery() {

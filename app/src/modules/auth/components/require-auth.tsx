@@ -1,6 +1,7 @@
 import { Loader2 } from 'lucide-react'
 import { Navigate, Outlet } from 'react-router-dom'
 import { useSession } from '@/modules/auth/hooks/use-session'
+import { ChangePasswordPage } from '@/modules/auth/pages/change-password-page'
 import { ErrorState } from '@/shared/components/error-state'
 
 export function RequireAuth() {
@@ -21,5 +22,7 @@ export function RequireAuth() {
     )
   }
   if (!data) return <Navigate to="/dang-nhap" replace />
+  // Người nhà đăng nhập bằng mật khẩu tạm (QĐ-62): đặt mật khẩu riêng trước.
+  if (data.must_change_password) return <ChangePasswordPage user={data} />
   return <Outlet />
 }

@@ -338,6 +338,9 @@ def prepare_turn(
 ) -> PreparedTurn:
     limiter.hit(f"chat:{user.user_id}", get_settings().rate_chat_per_min, 60)
     limiter.hit(f"chat-hour:{user.user_id}", get_settings().ai_user_hourly_turns, 3600)
+    if not user.is_owner:
+        # Người nhà (QĐ-62) dùng chung khóa và ngân sách AI của chủ: giới hạn số câu mỗi ngày.
+        limiter.hit(f"chat-day:{user.user_id}", get_settings().member_daily_turns, 86400)
     now = clock.now()
 
     existing = repo.find_by_client_id(session, user.user_id, client_message_id)
@@ -429,7 +432,11 @@ def sticky_connector_ids(session: Session, user_id: int, conversation_id: int, n
         .order_by(AiRun.id.desc())
         .limit(1)
     ).first()
-    if row is None or not row.mcp_servers_used or row.created_at < now - timedelta(hours=STICKY_CONNECTOR_HOURS):
+    if (
+        row is None
+        or not row.mcp_servers_used
+        or row.created_at < now - timedelta(hours=STICKY_CONNECTOR_HOURS)
+    ):
         return []
     return [int(name[1:]) for name in row.mcp_servers_used if name[:1] == "c" and name[1:].isdigit()]
 
@@ -1068,7 +1075,12 @@ def latest_user_text(session: Session, user_id: int, conversation_id: int) -> st
 
 
 def post_report(
-    session: Session, user_id: int, conversation_id: int, note: str, text: str, actions: list[dict] | None = None
+    session: Session,
+    user_id: int,
+    conversation_id: int,
+    note: str,
+    text: str,
+    actions: list[dict] | None = None,
 ) -> int:
     """Báo cáo từ việc chạy nền (Claude trên VPS, QĐ-60) vào phiên: một tin user ẩn ghi nguồn (giữ luân phiên
     user/assistant cho lịch sử) rồi tin trả lời hiện, bật notify_done để máy báo thông báo. Trả id tin trả lời."""

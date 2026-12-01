@@ -80,6 +80,8 @@ class Settings(BaseSettings):
     rate_login_per_15min: int = 10
     rate_device_events_per_min: int = 120
     rate_chat_per_min: int = 20
+    # Số câu hỏi trợ lý mỗi ngày của tài khoản người nhà (QĐ-62); chủ không giới hạn theo ngày.
+    member_daily_turns: int = 60
     rate_user_per_min: int = 300
 
     @property

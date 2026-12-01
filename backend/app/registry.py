@@ -22,6 +22,7 @@ ENABLED_MODULES = [
     "report",
     "notice",
     "system",
+    "account",
 ]
 # Tích hợp ngoài ở app/integrations/<tên>/; không import modules, module cài store cho nó (10 mục 3.4).
 ENABLED_INTEGRATIONS = ["google", "connectors"]
@@ -44,16 +45,20 @@ def feature_enabled(name: str) -> bool:
     return flag is None or bool(getattr(get_settings(), flag, False))
 
 
-def features() -> dict[str, bool]:
-    """Cờ cho app (`GET /system/status`): gym, connectors, zalo_bridge."""
+def features(role: str = "owner") -> dict[str, bool]:
+    """Cờ cho app (`GET /system/status`). Thành viên (QĐ-62) thấy tắt hết phần chỉ chủ dùng; `owner` để app
+    hiện màn quản lý tài khoản."""
     from app.core.config import get_settings
 
     s = get_settings()
+    owner = role == "owner"
     return {
-        "gym": s.feature_gym,
-        "connectors": s.feature_connectors,
-        "zalo_bridge": s.feature_zalo_bridge,
-        "claude_worker": s.feature_claude_worker,
+        "gym": owner and s.feature_gym,
+        "connectors": owner and s.feature_connectors,
+        "zalo_bridge": owner and s.feature_zalo_bridge,
+        "claude_worker": owner and s.feature_claude_worker,
+        "google": owner,
+        "owner": owner,
     }
 
 

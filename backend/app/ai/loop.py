@@ -261,7 +261,8 @@ def run_turn(
     messages = strip_thinking_before_turn(normalize_history(list(history)))
     messages = mcp.strip_mcp_blocks(messages, {s.name for s in servers})
     system = build_system(system_parts, plan.prefix_ttl, tz)
-    tools = build_tools(get_tool_definitions(), plan, mcp.build_toolsets(servers))
+    role = getattr(ctx.user, "role", "owner")
+    tools = build_tools(get_tool_definitions(role), plan, mcp.build_toolsets(servers))
     totals = _Totals()
     actions: list[dict] = []
     sources: list[dict] = []
@@ -363,7 +364,7 @@ def run_turn(
         third_party = False
         for block in tool_uses:
             name = block.get("name")
-            spec = get_tool(name)
+            spec = get_tool(name, role)
             if spec is None:
                 results.append(
                     _tool_result_block(

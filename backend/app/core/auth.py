@@ -7,7 +7,7 @@ from fastapi import Depends, Request
 from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
 
-from app.core import clock
+from app.core import accounts, clock
 from app.core.config import get_settings
 from app.core.context import DeviceContext, UserContext
 from app.core.db import get_session
@@ -87,7 +87,14 @@ def _issue_tokens(session: Session, user: User, auth_session: AuthSession, rotat
 
 
 def serialize_user(user: User) -> dict:
-    return {"id": user.id, "name": user.name, "email": user.email, "timezone": user.timezone}
+    return {
+        "id": user.id,
+        "name": user.name,
+        "email": user.email,
+        "timezone": user.timezone,
+        "role": user.role,
+        "must_change_password": user.must_change_password,
+    }
 
 
 def login(session: Session, email: str, password: str, label: str | None, ip: str) -> dict:
@@ -95,6 +102,8 @@ def login(session: Session, email: str, password: str, label: str | None, ip: st
     user = session.scalar(select(User).where(User.email == email.strip()))
     if user is None or not verify_password(password, user.password_hash):
         raise InvalidCredentials()
+    if user.disabled_at is not None:
+        raise accounts.AccountDisabled()
     user.last_login_at = clock.now()
     auth_session = AuthSession(
         user_id=user.id,
@@ -131,7 +140,7 @@ def refresh(session: Session, refresh_token: str) -> dict:
     if row.revoked_at is not None or row.expires_at <= clock.now():
         raise RefreshInvalid()
     user = session.get(User, row.user_id)
-    if user is None:
+    if user is None or user.disabled_at is not None:
         raise RefreshInvalid()
     return _issue_tokens(session, user, row, rotate=not grace)
 
@@ -150,8 +159,11 @@ def change_password(session: Session, user_id: int, session_id: int, current: st
         raise InvalidCredentials("Mật khẩu hiện tại không đúng.")
     if len(new) < 8 or len(new.encode()) > 72:
         raise ValidationError(fields={"new_password": "Mật khẩu từ 8 ký tự tới 72 byte."})
+    if verify_password(new, user.password_hash):
+        raise ValidationError(fields={"new_password": "Mật khẩu mới phải khác mật khẩu hiện tại."})
     user.password_hash = hash_password(new)
     user.password_changed_at = clock.now()
+    accounts.clear_temp_password(user)
     session.execute(
         update(AuthSession)
         .where(AuthSession.user_id == user_id, AuthSession.id != session_id, AuthSession.revoked_at.is_(None))
@@ -193,10 +205,17 @@ def revoke_session(session: Session, user_id: int, session_id: int) -> None:
 
 
 def create_owner(session: Session, email: str, name: str, password: str, timezone: str) -> User:
-    if session.scalar(select(User.id).limit(1)) is not None:
-        raise AppError("Đã có tài khoản; hệ thống chỉ có một tài khoản.", code="CONFLICT", status=409)
+    if session.scalar(select(User.id).where(User.role == accounts.OWNER).limit(1)) is not None:
+        raise AppError(
+            "Đã có tài khoản chủ; người nhà thì chủ cấp trong app (QĐ-62).", code="CONFLICT", status=409
+        )
     user = User(
-        email=email.strip(), name=name.strip(), password_hash=hash_password(password), timezone=timezone
+        email=email.strip(),
+        name=name.strip(),
+        password_hash=hash_password(password),
+        timezone=timezone,
+        role=accounts.OWNER,
+        must_change_password=False,
     )
     session.add(user)
     session.flush()
@@ -222,11 +241,18 @@ def _bearer(request: Request, scheme: str) -> str | None:
     return None
 
 
-def _user_context(session: Session, user_id: int) -> UserContext:
-    tz = session.scalar(select(User.timezone).where(User.id == user_id))
-    if tz is None:
+def _user_context(session: Session, user_id: int, path: str) -> UserContext:
+    row = session.execute(
+        select(User.timezone, User.role, User.must_change_password, User.disabled_at).where(
+            User.id == user_id
+        )
+    ).first()
+    if row is None:
         raise UnauthorizedError()
-    return UserContext(user_id=user_id, timezone=tz)
+    if row.disabled_at is not None:
+        raise accounts.AccountDisabled()
+    accounts.check_access(path, row.role, row.must_change_password)
+    return UserContext(user_id=user_id, timezone=row.timezone, role=row.role)
 
 
 def _caller_from_jwt(request: Request, session: Session) -> Caller | None:
@@ -239,7 +265,7 @@ def _caller_from_jwt(request: Request, session: Session) -> Caller | None:
         raise TokenExpired() from exc
     except jwt.InvalidTokenError as exc:
         raise UnauthorizedError() from exc
-    user = _user_context(session, int(payload["sub"]))
+    user = _user_context(session, int(payload["sub"]), request.url.path)
     user_id_var.set(user.user_id)
     limiter.hit(f"user:{user.user_id}", get_settings().rate_user_per_min, 60)
     return Caller(user, int(payload["sid"]))
@@ -254,14 +280,14 @@ def _device_from_token(request: Request, session: Session) -> DeviceContext | No
         return None
     row = session.execute(
         text(
-            "SELECT d.id, d.user_id, d.revoked_at, d.last_seen_at, u.timezone "
+            "SELECT d.id, d.user_id, d.revoked_at, d.last_seen_at, u.timezone, u.role, u.disabled_at "
             "FROM tab_device d JOIN tab_user u ON u.id = d.user_id WHERE d.token_hash = :h"
         ),
         {"h": sha256_hex(token)},
     ).first()
     if row is None:
         raise UnauthorizedError()
-    if row.revoked_at is not None:
+    if row.revoked_at is not None or row.disabled_at is not None:
         raise DeviceRevoked()
     now = clock.now()
     last_seen: datetime | None = row.last_seen_at
@@ -270,7 +296,7 @@ def _device_from_token(request: Request, session: Session) -> DeviceContext | No
             text("UPDATE tab_device SET last_seen_at = :n WHERE id = :i"), {"n": now, "i": row.id}
         )
     user_id_var.set(row.user_id)
-    return DeviceContext(device_id=row.id, user_id=row.user_id, timezone=row.timezone)
+    return DeviceContext(device_id=row.id, user_id=row.user_id, timezone=row.timezone, role=row.role)
 
 
 def get_caller(request: Request, session: Session = Depends(get_session)) -> Caller:

@@ -1,0 +1,224 @@
+"""Tài khoản người nhà (QĐ-62): chủ (đại ca) cấp, xem, khóa tài khoản thành viên; chặn tính năng chỉ của chủ.
+
+Thành viên chỉ dùng phần của riêng mình (chat, chi tiêu, lịch, việc, lịch trình, bộ nhớ, tệp). Không thấy Claude trên
+VPS, Zalo, kết nối ERP, Google, báo cáo gym, quản lý tài khoản. Chặn ở hai chỗ: đường dẫn api (`check_access`) và
+danh sách công cụ AI (`app.ai.registry`, nhóm trong `OWNER_ONLY_GROUPS`).
+"""
+
+import secrets
+
+from sqlalchemy import func, select, update
+from sqlalchemy.orm import Session
+
+from app.core import clock
+from app.core.errors import AppError, NotFoundError, ValidationError
+from app.core.models import AuthSession, User
+from app.core.security import decrypt_bound, encrypt_bound, hash_password
+
+OWNER = "owner"
+MEMBER = "member"
+
+# Đường dẫn api chỉ chủ gọi được. Đường /internal/... của trình chạy dùng khóa riêng, không qua JWT.
+OWNER_ONLY_PREFIXES = (
+    "/api/v1/zalo",
+    "/api/v1/claude",
+    "/api/v1/connectors",
+    "/api/v1/google",
+    "/api/v1/reports/gym",
+    "/api/v1/system/jobs",
+    "/api/v1/accounts",
+)
+# Module có công cụ AI chỉ chủ dùng (tên trong registry.ENABLED_MODULES, ENABLED_INTEGRATIONS).
+OWNER_ONLY_GROUPS = frozenset({"zalo", "claude_job", "connectors", "google", "gym", "account"})
+# Đang dùng mật khẩu tạm thì chỉ được đổi mật khẩu, xem mình, đăng xuất.
+PASSWORD_CHANGE_PATHS = ("/api/v1/auth/", "/api/v1/client-logs")
+
+_TEMP_PROVIDER = "temp_password"
+_TEMP_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
+
+
+class OwnerOnly(AppError):
+    status = 403
+    code = "OWNER_ONLY"
+    message = "Phần này chỉ chủ tài khoản dùng được."
+
+
+class PasswordChangeRequired(AppError):
+    status = 403
+    code = "PASSWORD_CHANGE_REQUIRED"
+    message = "Đổi mật khẩu tạm trước khi dùng tiếp."
+
+
+class AccountDisabled(AppError):
+    status = 403
+    code = "ACCOUNT_DISABLED"
+    message = "Tài khoản đã bị khóa, hỏi chủ tài khoản để mở lại."
+
+
+def check_access(path: str, role: str, must_change_password: bool) -> None:
+    if must_change_password and not path.startswith(PASSWORD_CHANGE_PATHS):
+        raise PasswordChangeRequired()
+    if role != OWNER and path.startswith(OWNER_ONLY_PREFIXES):
+        raise OwnerOnly()
+
+
+def group_allowed(group: str | None, role: str) -> bool:
+    return role == OWNER or group not in OWNER_ONLY_GROUPS
+
+
+def _require_owner(session: Session, owner_id: int) -> None:
+    if session.scalar(select(User.role).where(User.id == owner_id)) != OWNER:
+        raise OwnerOnly()
+
+
+def _temp_password() -> str:
+    # 10 ký tự dễ đọc (bỏ i, l, o, 0, 1), chia hai cụm cho dễ đọc qua điện thoại.
+    raw = "".join(secrets.choice(_TEMP_ALPHABET) for _ in range(10))
+    return f"{raw[:5]}-{raw[5:]}"
+
+
+def _set_temp_password(user: User) -> str:
+    password = _temp_password()
+    user.password_hash = hash_password(password)
+    user.must_change_password = True
+    user.temp_password_enc, user.temp_password_key_version = encrypt_bound(user.id, _TEMP_PROVIDER, password)
+    return password
+
+
+def clear_temp_password(user: User) -> None:
+    user.must_change_password = False
+    user.temp_password_enc = None
+    user.temp_password_key_version = None
+
+
+def _revoke_all(session: Session, user_id: int) -> int:
+    result = session.execute(
+        update(AuthSession)
+        .where(AuthSession.user_id == user_id, AuthSession.revoked_at.is_(None))
+        .values(revoked_at=clock.now())
+    )
+    return result.rowcount or 0
+
+
+def _member(session: Session, account_id: int) -> User:
+    user = session.get(User, account_id)
+    if user is None:
+        raise NotFoundError("Không có tài khoản này.")
+    return user
+
+
+def serialize_account(session: Session, user: User) -> dict:
+    active = session.scalars(
+        select(AuthSession)
+        .where(
+            AuthSession.user_id == user.id,
+            AuthSession.revoked_at.is_(None),
+            AuthSession.expires_at > clock.now(),
+        )
+        .order_by(func.coalesce(AuthSession.last_used_at, AuthSession.created_at).desc())
+    ).all()
+    return {
+        "id": user.id,
+        "name": user.name,
+        "email": user.email,
+        "role": user.role,
+        "disabled": user.disabled_at is not None,
+        "must_change_password": user.must_change_password,
+        "last_login_at": user.last_login_at,
+        "created_at": user.created_at,
+        "sessions": [
+            {
+                "id": s.id,
+                "label": s.label or "Không rõ máy",
+                "created_at": s.created_at,
+                "last_used_at": s.last_used_at,
+            }
+            for s in active
+        ],
+    }
+
+
+def list_accounts(session: Session, owner_id: int) -> list[dict]:
+    _require_owner(session, owner_id)
+    users = session.scalars(select(User).order_by(User.id)).all()
+    return [serialize_account(session, u) for u in users]
+
+
+def create_member(session: Session, owner_id: int, name: str, email: str, timezone: str) -> tuple[dict, str]:
+    """Cấp tài khoản thành viên. Trả (tài khoản, mật khẩu tạm); mật khẩu tạm không bao giờ đưa cho AI."""
+    _require_owner(session, owner_id)
+    name, email = name.strip(), email.strip().lower()
+    if not name or len(name) > 80:
+        raise ValidationError(fields={"name": "Tên từ 1 tới 80 ký tự."})
+    if "@" not in email or len(email) > 200 or " " in email:
+        raise ValidationError(fields={"email": "Email chưa đúng."})
+    if session.scalar(select(User.id).where(User.email == email)) is not None:
+        raise AppError("Email này đã có tài khoản.", code="CONFLICT", status=409)
+    user = User(name=name, email=email, password_hash="!", timezone=timezone, role=MEMBER)
+    session.add(user)
+    session.flush()
+    password = _set_temp_password(user)
+    session.flush()
+    return serialize_account(session, user), password
+
+
+def reveal_temp_password(session: Session, owner_id: int, account_id: int) -> str | None:
+    """Mật khẩu tạm còn hiệu lực (người kia chưa tự đổi); đã đổi thì None."""
+    _require_owner(session, owner_id)
+    user = _member(session, account_id)
+    if not user.must_change_password or user.temp_password_enc is None:
+        return None
+    return decrypt_bound(user.id, _TEMP_PROVIDER, user.temp_password_enc, user.temp_password_key_version or 0)
+
+
+def reset_password(session: Session, owner_id: int, account_id: int) -> tuple[dict, str]:
+    _require_owner(session, owner_id)
+    user = _member(session, account_id)
+    if user.role == OWNER:
+        raise ValidationError("Không đặt lại mật khẩu của chủ ở đây; chủ tự đổi trong Cài đặt.")
+    password = _set_temp_password(user)
+    _revoke_all(session, user.id)
+    session.flush()
+    return serialize_account(session, user), password
+
+
+def set_disabled(session: Session, owner_id: int, account_id: int, disabled: bool) -> dict:
+    """Khóa thì đăng xuất mọi máy ngay; mở khóa thì người kia đăng nhập lại như cũ."""
+    _require_owner(session, owner_id)
+    user = _member(session, account_id)
+    if user.role == OWNER:
+        raise ValidationError("Không khóa được tài khoản chủ.")
+    if disabled:
+        user.disabled_at = user.disabled_at or clock.now()
+        _revoke_all(session, user.id)
+    else:
+        user.disabled_at = None
+    session.flush()
+    return serialize_account(session, user)
+
+
+def revoke_session(session: Session, owner_id: int, session_id: int) -> None:
+    """Đăng xuất một máy hoặc trình duyệt của bất kỳ tài khoản nào."""
+    _require_owner(session, owner_id)
+    result = session.execute(
+        update(AuthSession)
+        .where(AuthSession.id == session_id, AuthSession.revoked_at.is_(None))
+        .values(revoked_at=clock.now())
+    )
+    if result.rowcount == 0:
+        raise NotFoundError("Phiên này không còn.")
+
+
+def find_account(session: Session, owner_id: int, key: str) -> dict:
+    """Tìm theo email hoặc tên (không dấu cách hoa thường) cho công cụ AI."""
+    _require_owner(session, owner_id)
+    key = key.strip().lower()
+    users = session.scalars(select(User).order_by(User.id)).all()
+    exact = [u for u in users if u.email.lower() == key or u.name.lower() == key]
+    if not exact:
+        exact = [u for u in users if key and (key in u.email.lower() or key in u.name.lower())]
+    if not exact:
+        raise NotFoundError(f"Không thấy tài khoản nào khớp {key}.")
+    if len(exact) > 1:
+        raise ValidationError(f"Có {len(exact)} tài khoản khớp, nói rõ email.")
+    return serialize_account(session, exact[0])

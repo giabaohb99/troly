@@ -4,6 +4,7 @@ from datetime import datetime
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -12,6 +13,7 @@ from sqlalchemy import (
     LargeBinary,
     SmallInteger,
     Text,
+    false,
     text,
 )
 from sqlalchemy.dialects.postgresql import CITEXT, JSONB
@@ -30,6 +32,13 @@ class User(TimestampMixin, Base):
     timezone: Mapped[str] = mapped_column(Text, server_default="Asia/Ho_Chi_Minh")
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     password_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # QĐ-62: chủ (đại ca) dùng đủ mọi thứ; thành viên (người nhà) không thấy VPS, Zalo, ERP, Google, gym.
+    role: Mapped[str] = mapped_column(Text, server_default="owner")
+    must_change_password: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Mật khẩu tạm lúc cấp tài khoản: mã hóa, chỉ chủ xem lại được, xóa khi người dùng tự đổi mật khẩu.
+    temp_password_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
+    temp_password_key_version: Mapped[int | None] = mapped_column(SmallInteger)
 
 
 class AuthSession(UserOwnedMixin, Base):
