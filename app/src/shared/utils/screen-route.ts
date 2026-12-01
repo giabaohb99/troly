@@ -51,6 +51,12 @@ export function screenToRoute(screen: string, params: Record<string, string | nu
       return '/cai-dat/chi-phi'
     case 'report':
       return '/bao-cao'
+    // Kho sách (QĐ-65): nút Mở kho sách, Mở sách (kèm trang) của công cụ list_books, read_book.
+    case 'books':
+      return '/sach'
+    case 'book_reader':
+      if (!p.book_id) return '/sach'
+      return p.page ? `/sach/${p.book_id}?trang=${p.page}` : `/sach/${p.book_id}`
     default:
       return screen.startsWith('settings_') ? '/cai-dat' : '/'
   }

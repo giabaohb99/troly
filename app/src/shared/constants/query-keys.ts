@@ -50,6 +50,13 @@ export const queryKeys = {
     detail: (id: number) => ['trip', 'detail', id] as const,
     mapLinks: (id: number, day: number, max: number) => ['trip', 'map-links', id, day, max] as const,
   },
+  // Kho sách (QĐ-65).
+  book: {
+    all: ['book'] as const,
+    list: (q: string, genre: string) => ['book', 'list', q, genre] as const,
+    detail: (id: number) => ['book', 'detail', id] as const,
+    annotations: (id: number) => ['book', 'annotations', id] as const,
+  },
   report: {
     dashboard: (date: string) => ['report', 'dashboard', date] as const,
     aiCost: (month: string) => ['report', 'ai-cost', month] as const,

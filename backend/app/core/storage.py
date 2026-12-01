@@ -91,3 +91,12 @@ def list_keys(bucket: str, prefix: str) -> list[dict]:
     return [
         {"key": o["Key"], "size": o["Size"], "modified": o["LastModified"]} for o in resp.get("Contents", [])
     ]
+
+
+def open_stream(bucket: str, key: str) -> tuple:
+    """Mở đối tượng để đọc dần (tải sách lớn qua api): `(thân có iter_chunks, độ dài)`."""
+    try:
+        obj = _client().get_object(Bucket=bucket, Key=key)
+    except (ClientError, BotoCoreError) as exc:
+        raise ExternalServiceError() from exc
+    return obj["Body"], int(obj.get("ContentLength") or 0)

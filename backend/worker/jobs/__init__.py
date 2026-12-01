@@ -23,6 +23,12 @@ def build_jobs() -> list[Job]:
         queue.HANDLERS["trip_evaluate"] = trip_jobs.run_evaluate
         queue.HANDLERS["trip_geocode"] = trip_jobs.run_geocode
 
+    # Kho sách (QĐ-65): đọc chữ từng trang, gợi ý thông tin, tóm tắt cả sách.
+    book_jobs = _import_if_exists("app.modules.book.jobs")
+    if book_jobs is not None:
+        queue.HANDLERS["book_process"] = book_jobs.run_process
+        queue.HANDLERS["book_summary"] = book_jobs.run_summary
+
     zalo_jobs = None
     if feature_enabled("zalo"):  # QĐ-52 sau cờ FEATURE_ZALO_BRIDGE
         from app.modules.zalo import jobs as zalo_jobs

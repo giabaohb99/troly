@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { Suspense, useEffect } from 'react'
 import { App as CapApp } from '@capacitor/app'
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
@@ -41,6 +41,8 @@ const TripListPage = lazyPage(() => import('@/modules/trip/pages/trip-list-page'
 const TripPage = lazyPage(() => import('@/modules/trip/pages/trip-page').then((m) => m.TripPage))
 const AccountsPage = lazyPage(() => import('@/modules/setting/pages/accounts-page').then((m) => m.AccountsPage))
 const ReportPage = lazyPage(() => import('@/modules/report/pages/report-page').then((m) => m.ReportPage))
+const LibraryPage = lazyPage(() => import('@/modules/book/pages/library-page').then((m) => m.LibraryPage))
+const ReaderPage = lazyPage(() => import('@/modules/book/pages/reader-page').then((m) => m.ReaderPage))
 const GymPage = lazyPage(() => import('@/modules/gym/pages/gym-page').then((m) => m.GymPage))
 
 // 401, hoặc tài khoản bị khóa, hoặc phải đổi mật khẩu tạm (QĐ-62): hỏi lại phiên để RequireAuth xử lý.
@@ -99,6 +101,17 @@ export function App() {
           <Routes>
             <Route path="/dang-nhap" element={<LoginPage />} />
             <Route element={<RequireAuth />}>
+              {/* Màn đọc sách (QĐ-65) chiếm cả màn hình, không có thanh điều hướng. */}
+              <Route
+                path="sach/:bookId"
+                element={
+                  <Suspense fallback={null}>
+                    <ErrorBoundary>
+                      <ReaderPage />
+                    </ErrorBoundary>
+                  </Suspense>
+                }
+              />
               <Route element={<AppLayout />}>
                 <Route index element={<ChatPage />} />
                 <Route path="tim" element={<SearchPage />} />
@@ -130,6 +143,7 @@ export function App() {
                 <Route path="lich-trinh" element={<TripListPage />} />
                 <Route path="lich-trinh/:tripId" element={<TripPage />} />
                 <Route path="bao-cao" element={<ReportPage />} />
+                <Route path="sach" element={<LibraryPage />} />
               </Route>
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />

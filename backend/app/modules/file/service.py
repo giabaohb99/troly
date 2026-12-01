@@ -19,6 +19,8 @@ from app.modules.file.models import File, FileText
 log = logging.getLogger("troly.file")
 
 MAX_BYTES = 25 * 1024 * 1024
+# Sách PDF (QĐ-65) thường dày hơn tệp chat: cho tới 100 MB, chỉ nhận PDF.
+BOOK_MAX_BYTES = 100 * 1024 * 1024
 MAX_TEXT_CHARS = 200_000
 MAX_OCR_PAGES = 20
 UNDO_DAYS = 30
@@ -91,10 +93,10 @@ def create_upload(
     purpose: str,
     sha256: str | None,
 ) -> dict:
-    if mime not in ALLOWED_MIMES:
+    if mime not in ALLOWED_MIMES or (purpose == "book" and mime != "application/pdf"):
         raise UnsupportedFileType()
-    if size_bytes > MAX_BYTES:
-        raise PayloadTooLarge()
+    if size_bytes > (BOOK_MAX_BYTES if purpose == "book" else MAX_BYTES):
+        raise PayloadTooLarge("Tệp quá lớn (sách tối đa 100 MB)." if purpose == "book" else None)
     now = clock.now()
     key = f"files/u/{user_id}/{now:%Y}/{now:%m}/{uuid.uuid4().hex}"
     f = File(
@@ -119,14 +121,25 @@ def create_upload(
 READ_MAX_BYTES = 20 * 1024 * 1024
 
 
-def read_file_bytes(session: Session, user_id: int, file_id: int) -> tuple[bytes, str, str | None]:
-    """Cho module khác (trip đọc tệp lịch trình): `(dữ liệu, mime, tên gốc)`, tối đa 20 MB."""
+def read_file_bytes(
+    session: Session, user_id: int, file_id: int, max_bytes: int = READ_MAX_BYTES
+) -> tuple[bytes, str, str | None]:
+    """Cho module khác (trip đọc tệp lịch trình, book đọc sách): `(dữ liệu, mime, tên gốc)`, mặc định tối đa 20 MB."""
     f = _get(session, user_id, file_id)
     if f.status != "ready":
         raise ValidationError("Tệp chưa tải lên xong.")
-    if f.size_bytes > READ_MAX_BYTES:
-        raise PayloadTooLarge("Tệp quá lớn để đọc (tối đa 20 MB).")
-    return storage.get_bytes(_bucket(), f.r2_key, READ_MAX_BYTES + 1), f.mime, f.original_name
+    if f.size_bytes > max_bytes:
+        raise PayloadTooLarge(f"Tệp quá lớn để đọc (tối đa {max_bytes // (1024 * 1024)} MB).")
+    return storage.get_bytes(_bucket(), f.r2_key, max_bytes + 1), f.mime, f.original_name
+
+
+def open_file_stream(session: Session, user_id: int, file_id: int) -> tuple:
+    """Cho module khác trả tệp lớn qua api (sách PDF, QĐ-65): `(thân đọc dần, độ dài, mime)`."""
+    f = _get(session, user_id, file_id)
+    if f.status != "ready":
+        raise ValidationError("Tệp chưa tải lên xong.")
+    body, length = storage.open_stream(_bucket(), f.r2_key)
+    return body, length or f.size_bytes, f.mime
 
 
 def store_generated_file(
@@ -139,7 +152,7 @@ def store_generated_file(
         raise ValidationError(fields={"purpose": "Mục đích tệp không hợp lệ."})
     if not data:
         raise ValidationError("Tệp rỗng.")
-    if len(data) > MAX_BYTES:
+    if len(data) > (BOOK_MAX_BYTES if purpose == "book" else MAX_BYTES):
         raise PayloadTooLarge()
     now = clock.now()
     key = f"files/u/{user_id}/{now:%Y}/{now:%m}/{uuid.uuid4().hex}"
@@ -169,7 +182,7 @@ def complete_upload(session: Session, user_id: int, file_id: int) -> dict:
     if int(meta.get("ContentLength", -1)) != f.size_bytes:
         raise ValidationError("Kích thước tệp không khớp, tải lên lại.")
     f.status = "ready"
-    if f.mime in EXTRACTABLE and f.purpose not in ("voice",):
+    if f.mime in EXTRACTABLE and f.purpose not in ("voice", "book"):
         f.extract_status = "pending"
         session.execute(text("NOTIFY troly_wake, 'file_extract'"))
     return serialize(f)

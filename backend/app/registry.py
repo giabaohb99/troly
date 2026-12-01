@@ -23,6 +23,7 @@ ENABLED_MODULES = [
     "notice",
     "system",
     "account",
+    "book",
 ]
 # Tích hợp ngoài ở app/integrations/<tên>/; không import modules, module cài store cho nó (10 mục 3.4).
 ENABLED_INTEGRATIONS = ["google", "connectors"]

@@ -79,11 +79,12 @@ class FakeStore:
 @pytest.fixture(autouse=True)
 def clean_registry():
     """Bài kiểm của ai/ dùng registry rỗng, xong trả lại công cụ mà app/main.py đã đăng ký."""
-    saved = dict(registry._TOOLS)
+    saved, groups = dict(registry._TOOLS), dict(registry._GROUPS)
     registry.clear_tools()
     yield
     registry.clear_tools()
     registry._TOOLS.update(saved)
+    registry._GROUPS.update(groups)
 
 
 @pytest.fixture

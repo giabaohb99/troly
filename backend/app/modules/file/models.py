@@ -16,7 +16,16 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base, UserOwnedMixin
 
-PURPOSES = ("chat_attachment", "voice", "document", "trip_source", "trip_export", "report_export", "other")
+PURPOSES = (
+    "chat_attachment",
+    "voice",
+    "document",
+    "trip_source",
+    "trip_export",
+    "report_export",
+    "other",
+    "book",
+)
 
 
 class File(UserOwnedMixin, Base):

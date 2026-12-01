@@ -1,5 +1,5 @@
 import { Suspense, useState } from 'react'
-import { CalendarDays, ChartColumn, Dumbbell, Inbox, LayoutGrid, Loader2, MessageCircle, Route, Settings, Wallet } from 'lucide-react'
+import { BookOpen, CalendarDays, ChartColumn, Dumbbell, Inbox, LayoutGrid, Loader2, MessageCircle, Route, Settings, Wallet } from 'lucide-react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { ErrorBoundary } from '@/app/error-boundary'
 import { useDeviceStartup } from '@/app/use-device-startup'
@@ -17,6 +17,7 @@ const NAV_ITEMS = [
 
 const MORE_ITEMS = [
   { to: '/lich-trinh', label: 'Lịch trình', icon: Route },
+  { to: '/sach', label: 'Kho sách', icon: BookOpen },
   { to: '/bao-cao', label: 'Báo cáo', icon: ChartColumn },
   { to: '/tap-gym', label: 'Tập gym', icon: Dumbbell },
   { to: '/cai-dat', label: 'Cài đặt', icon: Settings },

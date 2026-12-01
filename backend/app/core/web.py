@@ -10,10 +10,13 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 
 # Trang nhúng được app gym (mục Tập gym) và video YouTube; ảnh và tệp tải từ R2 qua link ký sẵn (https).
+# Kho sách (QĐ-65): pdf.js giải mã ảnh JBIG2, JPEG 2000 (sách quét) bằng WebAssembly, tệp .wasm cùng tên miền;
+# 'wasm-unsafe-eval' chỉ cho biên dịch WebAssembly, không mở eval của JavaScript.
 CSP = "; ".join(
     [
         "default-src 'self'",
-        "script-src 'self'",
+        "script-src 'self' 'wasm-unsafe-eval'",
+        "worker-src 'self'",
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data: blob: https:",
         "media-src 'self' blob: https:",
