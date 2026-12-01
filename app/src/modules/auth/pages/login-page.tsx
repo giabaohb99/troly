@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { Loader2 } from 'lucide-react'
 import { AppMark } from '@/shared/components/app-mark'
+import { isNative } from '@/core/config'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { getErrorMessage } from '@/core/api/api-error'
 import { useLogin, useSession } from '@/modules/auth/hooks/use-session'
@@ -39,7 +40,7 @@ export function LoginPage() {
       <div className="flex flex-col items-center gap-3 text-center">
         <AppMark />
         <h1 className="text-2xl font-bold">Trợ lý</h1>
-        <p className="text-sm text-muted-foreground">Đăng nhập một lần, app nhớ tới 365 ngày.</p>
+        <p className="text-sm text-muted-foreground">{isNative ? 'Đăng nhập một lần, app nhớ tới 365 ngày.' : 'Trình duyệt nhớ đăng nhập 30 ngày kể từ lần dùng cuối.'}</p>
       </div>
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <div className="flex flex-col gap-2">
