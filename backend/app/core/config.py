@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     jwt_secret: str = ""
     jwt_access_minutes: int = 30
     jwt_refresh_days: int = 365
+    # Bản build giao diện web (QĐ-61); không có thư mục thì không phục vụ trang web.
+    web_dir: str = "/app/web"
     token_encryption_keys: str = ""
 
     anthropic_api_key: str = ""

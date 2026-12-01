@@ -1,5 +1,5 @@
 import { ApiError, NETWORK_ERROR_MESSAGE } from '@/core/api/api-error'
-import { clearSession, getAccessToken, isAccessFresh, loadRefreshToken, saveTokens, type Tokens } from '@/core/auth/session'
+import { clearSession, getAccessToken, isAccessFresh, loadRefreshToken, saveTokens, WEB_COOKIE_TOKEN, type Tokens } from '@/core/auth/session'
 import { apiBase, getAppVersion } from '@/core/config'
 import { reportClientLog } from '@/core/report-error'
 
@@ -22,7 +22,9 @@ async function refreshAccessToken(): Promise<string | null> {
     res = await fetch(`${apiBase}/auth/refresh`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-App-Version': String(getAppVersion().code) },
-      body: JSON.stringify({ refresh_token: refreshToken }),
+      // Bản web: thân rỗng, trình duyệt tự gửi cookie httpOnly (cùng tên miền).
+      body: JSON.stringify(refreshToken === WEB_COOKIE_TOKEN ? {} : { refresh_token: refreshToken }),
+      credentials: 'same-origin',
     })
   } catch {
     throw new ApiError(0, NETWORK_ERROR_MESSAGE, 'NETWORK')

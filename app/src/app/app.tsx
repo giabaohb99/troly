@@ -40,6 +40,7 @@ const TripSettingsPage = lazyPage(() => import('@/modules/setting/pages/trip-set
 const TripListPage = lazyPage(() => import('@/modules/trip/pages/trip-list-page').then((m) => m.TripListPage))
 const TripPage = lazyPage(() => import('@/modules/trip/pages/trip-page').then((m) => m.TripPage))
 const ReportPage = lazyPage(() => import('@/modules/report/pages/report-page').then((m) => m.ReportPage))
+const GymPage = lazyPage(() => import('@/modules/gym/pages/gym-page').then((m) => m.GymPage))
 
 const isAuthError = (error: unknown) => error instanceof ApiError && error.status === 401
 
@@ -108,6 +109,7 @@ export function App() {
                 <Route path="thiet-lap" element={<DeviceSetupPage />} />
                 <Route path="cai-dat/google" element={<GooglePage />} />
                 <Route path="lich" element={<CalendarPage />} />
+                <Route path="tap-gym" element={<GymPage />} />
                 <Route path="lich/su-kien/:eventId" element={<CalendarPage />} />
                 <Route path="lich/viec/:taskId" element={<CalendarPage />} />
                 <Route path="cai-dat/chi-phi" element={<AiCostPage />} />

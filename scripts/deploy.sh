@@ -60,6 +60,16 @@ else
     | ssh "${SSH_OPTS[@]}" "$VPS_HOST" "tar -xf - -C $REMOTE_DIR"
 fi
 
+# Bước 2b: dựng giao diện web (QĐ-61) ở máy rồi chép vào backend/web trên VPS; ảnh backend chép thư mục này,
+# api phục vụ trang web ở cùng tên miền. Cây làm việc đã sạch nên bản build khớp commit đang deploy.
+if [ "$MODE" = dry ]; then
+  echo "[local] npm --prefix app run build; tar -C app/dist . | ssh $VPS_HOST tar -x -C $REMOTE_DIR/backend/web"
+else
+  [ -d app/node_modules ] || npm --prefix app ci
+  npm --prefix app run build
+  tar -C app/dist -cf - .     | ssh "${SSH_OPTS[@]}" "$VPS_HOST" "rm -rf $REMOTE_DIR/backend/web && mkdir -p $REMOTE_DIR/backend/web && tar -xf - -C $REMOTE_DIR/backend/web"
+fi
+
 # Lần đầu: tạo /opt/troly/.env trên VPS. Khóa Anthropic (QĐ-32) đi qua stdin của SSH, không in ra, không nằm trong lệnh.
 KEY_FILE="${ANTHROPIC_KEY_FILE:-D:/giabao/keyapiclaude.txt}"
 if [ "$MODE" = dry ]; then

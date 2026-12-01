@@ -9,3 +9,6 @@ build/
 *.age
 *.pem
 *.p12
+
+# Bản build giao diện web chép vào lúc deploy (QĐ-61)
+backend/web/

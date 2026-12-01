@@ -12,7 +12,7 @@ export interface User {
 }
 
 export async function login(email: string, password: string): Promise<User> {
-  const data = await apiPost<Tokens & { user: User }>('/auth/login', { email, password, label: describeDevice().name }, { auth: false })
+  const data = await apiPost<Tokens & { user: User }>('/auth/login', { email, password, label: describeDevice().name, web_cookie: !isNative }, { auth: false })
   await saveTokens(data)
   void registerDeviceOnce()
   return data.user

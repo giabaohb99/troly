@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -22,10 +22,13 @@ class LoginIn(BaseModel):
     email: str = Field(min_length=3, max_length=200)
     password: str = Field(min_length=1, max_length=200)
     label: str | None = Field(default=None, max_length=120)
+    # Bản web: mã làm mới nằm trong cookie httpOnly, không trả trong JSON (QĐ-61).
+    web_cookie: bool = False
 
 
 class RefreshIn(BaseModel):
-    refresh_token: str = Field(min_length=10, max_length=200)
+    # Bản web gửi thân rỗng, mã làm mới đi trong cookie.
+    refresh_token: str | None = Field(default=None, min_length=10, max_length=200)
 
 
 class ChangePasswordIn(BaseModel):
@@ -33,21 +36,55 @@ class ChangePasswordIn(BaseModel):
     new_password: str = Field(max_length=200)
 
 
+WEB_COOKIE = "troly_rt"
+WEB_COOKIE_PATH = "/api/v1/auth"
+WEB_COOKIE_DAYS = 30
+
+
+def _to_web_cookie(response: Response, tokens: dict) -> dict:
+    """Cất mã làm mới vào cookie httpOnly (mã trang web không đọc được), bỏ khỏi JSON. Cookie trượt 30 ngày:
+    mỗi lần làm mới lại gia hạn, bỏ máy 30 ngày thì phải đăng nhập lại."""
+    response.set_cookie(
+        WEB_COOKIE,
+        tokens.pop("refresh_token"),
+        max_age=WEB_COOKIE_DAYS * 86400,
+        path=WEB_COOKIE_PATH,
+        secure=True,
+        httponly=True,
+        samesite="strict",
+    )
+    tokens.pop("refresh_expires_at", None)
+    return tokens
+
+
 @router.post("/auth/login")
-def post_login(body: LoginIn, request: Request, session: Session = Depends(get_session)) -> dict:
-    return ok(auth.login(session, body.email, body.password, body.label, client_ip(request)))
+def post_login(
+    body: LoginIn, request: Request, response: Response, session: Session = Depends(get_session)
+) -> dict:
+    tokens = auth.login(session, body.email, body.password, body.label, client_ip(request))
+    return ok(_to_web_cookie(response, tokens) if body.web_cookie else tokens)
 
 
 @router.post("/auth/refresh")
-def post_refresh(body: RefreshIn, session: Session = Depends(get_session)) -> dict:
-    return ok(auth.refresh(session, body.refresh_token))
+def post_refresh(
+    body: RefreshIn, request: Request, response: Response, session: Session = Depends(get_session)
+) -> dict:
+    if body.refresh_token:
+        return ok(auth.refresh(session, body.refresh_token))
+    cookie = request.cookies.get(WEB_COOKIE)
+    if not cookie:
+        raise auth.RefreshInvalid()
+    return ok(_to_web_cookie(response, auth.refresh(session, cookie)))
 
 
 @router.post("/auth/logout")
 def post_logout(
-    caller: auth.Caller = Depends(auth.get_caller), session: Session = Depends(get_session)
+    response: Response,
+    caller: auth.Caller = Depends(auth.get_caller),
+    session: Session = Depends(get_session),
 ) -> dict:
     auth.logout(session, caller.user.user_id, caller.session_id)
+    response.delete_cookie(WEB_COOKIE, path=WEB_COOKIE_PATH, secure=True, httponly=True, samesite="strict")
     return ok(None)
 
 

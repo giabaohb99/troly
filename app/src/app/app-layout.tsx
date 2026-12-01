@@ -1,8 +1,9 @@
 import { Suspense, useState } from 'react'
-import { CalendarDays, ChartColumn, Inbox, LayoutGrid, Loader2, MessageCircle, Route, Settings, Wallet } from 'lucide-react'
+import { CalendarDays, ChartColumn, Dumbbell, Inbox, LayoutGrid, Loader2, MessageCircle, Route, Settings, Wallet } from 'lucide-react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { ErrorBoundary } from '@/app/error-boundary'
 import { useDeviceStartup } from '@/app/use-device-startup'
+import { AppMark } from '@/shared/components/app-mark'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/shared/ui/dialog'
 import { cn } from '@/shared/utils/cn'
 
@@ -17,8 +18,15 @@ const NAV_ITEMS = [
 const MORE_ITEMS = [
   { to: '/lich-trinh', label: 'Lịch trình', icon: Route },
   { to: '/bao-cao', label: 'Báo cáo', icon: ChartColumn },
+  { to: '/tap-gym', label: 'Tập gym', icon: Dumbbell },
   { to: '/cai-dat', label: 'Cài đặt', icon: Settings },
 ]
+
+// Màn rộng (máy tính, QĐ-61): thanh bên trái thay cho thanh dưới, đủ mọi mục.
+const SIDE_ITEMS = [...NAV_ITEMS, ...MORE_ITEMS]
+
+const sideClass = ({ isActive }: { isActive: boolean }) =>
+  cn('flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary', isActive && 'bg-secondary text-primary')
 
 const navClass = (active: boolean) => cn('flex w-full flex-col items-center gap-1 py-2.5 text-[11px] font-medium text-muted-foreground transition-colors', active && 'text-primary')
 
@@ -32,11 +40,31 @@ export function AppLayout() {
   // Màn chat tự chia khung: tiêu đề và ô nhập đứng yên, chỉ danh sách tin cuộn.
   // Khung chat Zalo (QĐ-52) cũng tự chia khung như chat.
   const isChat = pathname === '/' || /^\/zalo\/(?!moi$)[^/]+$/.test(pathname)
+  // Khung nhúng app gym chiếm hết chỗ, tự cuộn bên trong.
+  const isFrame = pathname === '/tap-gym'
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden">
+    <div className="flex h-dvh flex-col overflow-hidden lg:flex-row">
+      <aside className="hidden w-56 shrink-0 flex-col gap-1 border-r bg-background p-3 lg:flex">
+        <div className="mb-3 flex items-center gap-2 px-2 pt-1">
+          <AppMark className="size-8 rounded-lg" />
+          <span className="font-semibold">Trợ lý</span>
+        </div>
+        {SIDE_ITEMS.map(({ to, label, icon: Icon }) => (
+          <NavLink key={to} to={to} end={to === '/'} className={sideClass}>
+            <Icon className="size-4" />
+            {label}
+          </NavLink>
+        ))}
+      </aside>
       <main className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
-        <div className={cn('mx-auto flex w-full max-w-lg flex-1 flex-col px-4 pt-[max(env(safe-area-inset-top),1rem)]', isChat ? 'min-h-0' : 'pb-24')}>
+        <div
+          className={cn(
+            'mx-auto flex w-full max-w-lg flex-1 flex-col px-4 pt-[max(env(safe-area-inset-top),1rem)] lg:max-w-3xl lg:pb-6',
+            isChat || isFrame ? 'min-h-0' : 'pb-24',
+            isFrame && 'lg:max-w-none',
+          )}
+        >
           <Suspense
             fallback={
               <div className="flex justify-center py-16 text-muted-foreground">
@@ -50,7 +78,7 @@ export function AppLayout() {
           </Suspense>
         </div>
       </main>
-      <nav className="z-40 shrink-0 border-t bg-background pb-[env(safe-area-inset-bottom)]">
+      <nav className="z-40 shrink-0 border-t bg-background pb-[env(safe-area-inset-bottom)] lg:hidden">
         <ul className="mx-auto grid max-w-lg grid-cols-5">
           {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
             <li key={to}>

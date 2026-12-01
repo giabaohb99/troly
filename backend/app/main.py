@@ -130,3 +130,10 @@ def read_health() -> JSONResponse:
         status_code=200 if db_ok else 503,
         content={"success": db_ok, "message": message, "data": data},
     )
+
+
+# Đặt cuối cùng: route bắt mọi đường dẫn của trang web không được che các route api ở trên.
+from app.core.web import mount_web  # noqa: E402
+
+if mount_web(app, settings.web_dir):
+    log.info("Phục vụ giao diện web", extra={"web_dir": settings.web_dir})

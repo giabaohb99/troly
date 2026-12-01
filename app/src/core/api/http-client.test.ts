@@ -7,16 +7,19 @@ import { clearSession, getAccessToken, saveTokens } from '@/core/auth/session'
 
 let refreshCalls = 0
 let validToken = 'access-2'
+// Bản web (QĐ-61): mã làm mới nằm trong cookie httpOnly, thân yêu cầu làm mới rỗng.
+let cookieValid = true
 
 const server = setupServer(
   http.post('/api/v1/auth/refresh', async ({ request }) => {
     refreshCalls += 1
-    const body = (await request.json()) as { refresh_token: string }
-    if (body.refresh_token !== 'rt-1') return HttpResponse.json({ success: false, message: 'Hết phiên.', data: { code: 'AUTH_REFRESH_INVALID' } }, { status: 401 })
+    const body = (await request.json()) as { refresh_token?: string }
+    if (body.refresh_token !== undefined) return HttpResponse.json({ success: false, message: 'Không gửi mã trong thân.', data: {} }, { status: 400 })
+    if (!cookieValid) return HttpResponse.json({ success: false, message: 'Hết phiên.', data: { code: 'AUTH_REFRESH_INVALID' } }, { status: 401 })
     return HttpResponse.json({
       success: true,
       message: '',
-      data: { access_token: validToken, access_expires_at: new Date(Date.now() + 1_800_000).toISOString(), refresh_token: 'rt-1', refresh_expires_at: '2027-11-18T00:00:00+07:00', user: {} },
+      data: { access_token: validToken, access_expires_at: new Date(Date.now() + 1_800_000).toISOString(), user: {} },
     })
   }),
   http.get('/api/v1/auth/me', ({ request }) => {
@@ -35,12 +38,13 @@ afterEach(() => server.resetHandlers())
 beforeEach(async () => {
   refreshCalls = 0
   validToken = 'access-2'
+  cookieValid = true
   await clearSession()
 })
 
 async function startWithStaleToken() {
   // Mã truy cập cũ còn "hạn" theo máy nhưng máy chủ đã coi là hết hạn.
-  await saveTokens({ access_token: 'access-1', access_expires_at: new Date(Date.now() + 1_800_000).toISOString(), refresh_token: 'rt-1', refresh_expires_at: '2027-11-18T00:00:00+07:00' })
+  await saveTokens({ access_token: 'access-1', access_expires_at: new Date(Date.now() + 1_800_000).toISOString() })
 }
 
 describe('http-client', () => {
@@ -52,13 +56,14 @@ describe('http-client', () => {
   })
 
   it('nhiều yêu cầu cùng lúc chỉ làm mới một lần', async () => {
-    await saveTokens({ access_token: 'x', access_expires_at: new Date(Date.now() - 1000).toISOString(), refresh_token: 'rt-1', refresh_expires_at: '2027-11-18T00:00:00+07:00' })
+    await saveTokens({ access_token: 'x', access_expires_at: new Date(Date.now() - 1000).toISOString() })
     await Promise.all([apiGet('/auth/me'), apiGet('/auth/me'), apiGet('/auth/me')])
     expect(refreshCalls).toBe(1)
   })
 
-  it('mã làm mới hỏng thì xóa phiên và ném 401', async () => {
-    await saveTokens({ access_token: 'x', access_expires_at: new Date(Date.now() - 1000).toISOString(), refresh_token: 'rt-sai', refresh_expires_at: '2027-11-18T00:00:00+07:00' })
+  it('cookie làm mới hỏng thì xóa phiên và ném 401', async () => {
+    cookieValid = false
+    await saveTokens({ access_token: 'x', access_expires_at: new Date(Date.now() - 1000).toISOString() })
     await expect(apiGet('/auth/me')).rejects.toMatchObject({ status: 401 })
     expect(getAccessToken()).toBeNull()
   })
