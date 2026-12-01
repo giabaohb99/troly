@@ -31,7 +31,7 @@ def release(monkeypatch):
         s3.put_object(Bucket=bucket, Key=service.LATEST_KEY, Body=json.dumps(LATEST).encode())
         monkeypatch.setattr(storage, "_client", lambda: s3)
         # Bộ đệm latest.json: khôi phục cả mốc lẫn giá trị sau bài, kẻo bài sau thấy bản phát hành mẫu.
-        monkeypatch.setitem(service._cache, "at", 0.0)
+        monkeypatch.setitem(service._cache, "at", float("-inf"))
         monkeypatch.setitem(service._cache, "value", None)
         real = storage.presign_get
         signed: list[int | None] = []

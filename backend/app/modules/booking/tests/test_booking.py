@@ -219,7 +219,8 @@ def test_undo_other_users_booking_is_not_found(db, user, fake, account, booking_
 
 def test_flight_is_one_event_and_listed(db, user, fake, account, booking_store, ai):
     answers, _ = ai
-    dep = datetime(2026, 11, 25, 6, 15, tzinfo=VN)
+    # Chuyến bay luôn ở tương lai: list_bookings chỉ liệt kê chỗ đặt từ hôm nay trở đi (ngày cố định từng làm hỏng bài).
+    dep = (datetime.now(VN) + timedelta(days=7)).replace(hour=6, minute=15, second=0, microsecond=0)
     answers["Vé điện tử VJ123"] = AiBooking(kind="flight", status="confirmed", provider="Vietjet Air",
                                             booking_ref="ABC123", name="VJ123 SGN → HAN", start_at=dep,
                                             end_at=dep + timedelta(hours=2, minutes=10), confidence=0.9)  # fmt: skip

@@ -1,6 +1,7 @@
 """Gmail (40 mục 6, QĐ-43): quét hộp Chính, đọc luồng, nháp, gửi chỉ khi nháp còn đúng như lúc duyệt."""
 
 import base64
+import time
 from datetime import timedelta
 
 import pytest
@@ -235,7 +236,9 @@ REAL = {
 
 
 def _box(fake):
-    return {fake.gmail.add_mail(subject=s, labels=labels): s for s, labels in REAL.items()}
+    # Thư đến một giờ trước: quét lại N ngày tính theo giờ thật, ngày cố định của thư giả từng làm hỏng bài.
+    recent = int(time.time() * 1000) - 3_600_000
+    return {fake.gmail.add_mail(subject=s, labels=labels, at_ms=recent): s for s, labels in REAL.items()}
 
 
 @pytest.mark.parametrize(
