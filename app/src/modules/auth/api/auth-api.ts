@@ -7,7 +7,8 @@ import { STORAGE_KEYS } from '@/shared/constants/storage-keys'
 export interface User {
   id: number
   name: string
-  email: string
+  email: string | null
+  username?: string | null
   timezone: string
   // QĐ-62: chủ hoặc người nhà; người nhà nhận mật khẩu tạm và phải đổi ở lần đăng nhập đầu.
   role?: 'owner' | 'member'

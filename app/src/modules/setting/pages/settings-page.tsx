@@ -3,7 +3,7 @@ import { BellRing, ChevronRight, MessageSquareText, Plug, Palette, Cloud, Coins,
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
-import { getAppVersion, isDebugBuild } from '@/core/config'
+import { getAppVersion, isDebugBuild, isNative } from '@/core/config'
 import { getThemePref, setThemePref, subscribeTheme, type ThemePref } from '@/core/theme'
 import { canInstallApk } from '@/core/native/update'
 import { useLogout, useSession } from '@/modules/auth/hooks/use-session'
@@ -93,6 +93,7 @@ export function SettingsPage() {
 
       <div className="divide-y rounded-2xl border bg-card">
         <LinkRow icon={ShieldCheck} title="Thiết lập máy" text="Quyền, pin, Samsung, app được nghe, kiểm tra máy" onClick={() => navigate('/thiet-lap')} />
+        {!isNative && <LinkRow icon={Download} title="Tải app Android" text="Cài Trợ lý lên điện thoại" onClick={() => window.open('/tai-app', '_blank', 'noopener')} />}
         {features.owner && <LinkRow icon={Users} title="Tài khoản" text="Cấp tài khoản người nhà, ai đang đăng nhập, khóa" onClick={() => navigate('/cai-dat/tai-khoan')} />}
         {features.google && (
           <LinkRow icon={Cloud} title="Kết nối Google" text={googleText} warn={needsReconnect(google.data) || !!google.data?.failed_outbox_count} onClick={() => navigate('/cai-dat/google')} />
@@ -156,10 +157,15 @@ export function SettingsPage() {
               <span className="font-semibold">{formatUsd(cost.data.month_usd)}</span>
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-secondary">
-              <div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, (cost.data.month_usd / cost.data.monthly_warn_usd) * 100)}%` }} />
+              <div
+                className="h-full rounded-full bg-primary"
+                style={{ width: `${Math.min(100, (cost.data.month_usd / (cost.data.monthly_limit_usd || cost.data.monthly_warn_usd)) * 100)}%` }}
+              />
             </div>
             <p className="text-xs text-muted-foreground">
-              Hôm nay {formatUsd(cost.data.today_usd)} · mức cảnh báo {formatUsd(cost.data.monthly_warn_usd)} mỗi tháng, vượt chỉ báo, không chặn.
+              {cost.data.monthly_limit_usd
+                ? `Hôm nay ${formatUsd(cost.data.today_usd)} · hạn mức ${formatUsd(cost.data.monthly_limit_usd)} mỗi tháng, hết thì trợ lý tạm ngưng tới tháng sau.`
+                : `Hôm nay ${formatUsd(cost.data.today_usd)} · mức cảnh báo ${formatUsd(cost.data.monthly_warn_usd)} mỗi tháng, vượt chỉ báo, không chặn.`}
             </p>
           </div>
         ) : (

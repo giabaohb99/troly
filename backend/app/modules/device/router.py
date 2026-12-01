@@ -213,11 +213,12 @@ def download_page() -> HTMLResponse:
         body = f"""<h1>Tải app Trợ lý {escape(str(latest["version_name"]))}</h1>
 <p><a href="/tai-app/apk">Tải tệp APK</a></p>
 <p>SHA-256: <code>{escape(str(latest["sha256"]))}</code></p>
-<h2>Cài trên Galaxy S25+</h2><ol>
+<h2>Cài trên điện thoại Android</h2><ol>
 <li>Mở tệp vừa tải, cho phép trình duyệt <em>Cài ứng dụng không rõ nguồn gốc</em>, rồi bấm Cài đặt.</li>
 <li>Vào Cài đặt &gt; Ứng dụng &gt; Trợ lý &gt; menu ba chấm &gt; <em>Cho phép cài đặt bị hạn chế</em>.</li>
-<li>Cài đặt &gt; Pin và chăm sóc thiết bị &gt; Pin &gt; Giới hạn sử dụng nền &gt; <em>Ứng dụng không bao giờ ngủ</em>
-&gt; thêm Trợ lý.</li>
+<li>Máy Samsung: Cài đặt &gt; Pin và chăm sóc thiết bị &gt; Pin &gt; Giới hạn sử dụng nền &gt;
+<em>Ứng dụng không bao giờ ngủ</em> &gt; thêm Trợ lý, để nhắc việc đúng giờ.</li>
+<li>Mở app, đăng nhập bằng tên đăng nhập và mật khẩu được gửi.</li>
 <li>Nếu máy chặn cài từ nguồn ngoài, cài bằng <code>adb install</code> từ máy tính.</li></ol>"""
     return HTMLResponse(_PAGE.format(title="Tải app Trợ lý", body=body), headers=_NO_STORE)
 

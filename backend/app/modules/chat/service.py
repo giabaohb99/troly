@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.core import clock
@@ -325,6 +325,31 @@ def _maybe_compact(session: Session, user: UserContext, conversation) -> bool:
     return True
 
 
+class AiBudgetExceeded(AppError):
+    status = 429
+    code = "AI_BUDGET_EXCEEDED"
+
+
+def member_month_cost(session: Session, user: UserContext, now: datetime) -> float:
+    """Chi phí AI tháng này (theo múi giờ người dùng) của một tài khoản, từ tab_ai_run."""
+    today = clock.to_local(now, user.timezone).date()
+    month_start, _ = clock.period_range("month", today, user.timezone)
+    cost = session.execute(
+        text("SELECT coalesce(sum(cost_usd), 0) FROM tab_ai_run WHERE user_id = :u AND created_at >= :m"),
+        {"u": user.user_id, "m": month_start},
+    ).scalar()
+    return float(cost or 0)
+
+
+def check_member_budget(session: Session, user: UserContext, now: datetime) -> None:
+    """Người nhà (QĐ-63) dùng chung khóa AI của chủ: chạm hạn mức tháng thì tạm ngưng tới đầu tháng sau."""
+    limit = get_settings().member_monthly_usd
+    if member_month_cost(session, user, now) >= limit:
+        raise AiBudgetExceeded(
+            f"Đã dùng hết hạn mức trợ lý tháng này ({limit:g} USD). Đầu tháng sau dùng tiếp, hoặc nhờ chủ tài khoản."
+        )
+
+
 def prepare_turn(
     session: Session,
     user: UserContext,
@@ -338,10 +363,9 @@ def prepare_turn(
 ) -> PreparedTurn:
     limiter.hit(f"chat:{user.user_id}", get_settings().rate_chat_per_min, 60)
     limiter.hit(f"chat-hour:{user.user_id}", get_settings().ai_user_hourly_turns, 3600)
-    if not user.is_owner:
-        # Người nhà (QĐ-62) dùng chung khóa và ngân sách AI của chủ: giới hạn số câu mỗi ngày.
-        limiter.hit(f"chat-day:{user.user_id}", get_settings().member_daily_turns, 86400)
     now = clock.now()
+    if not user.is_owner:
+        check_member_budget(session, user, now)
 
     existing = repo.find_by_client_id(session, user.user_id, client_message_id)
     if existing is not None:

@@ -15,7 +15,8 @@ router = APIRouter()
 
 class CreateAccountIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
-    email: str = Field(min_length=3, max_length=200)
+    username: str = Field(min_length=3, max_length=30)
+    email: str | None = Field(default=None, max_length=200)
 
 
 class DisableIn(BaseModel):
@@ -35,7 +36,9 @@ def post_account(
     user: UserContext = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> dict:
-    account, password = accounts.create_member(session, user.user_id, body.name, body.email, user.timezone)
+    account, password = accounts.create_member(
+        session, user.user_id, body.name, body.username, body.email, user.timezone
+    )
     return ok({"account": account, "temp_password": password}, "Đã tạo tài khoản.")
 
 

@@ -80,8 +80,9 @@ class Settings(BaseSettings):
     rate_login_per_15min: int = 10
     rate_device_events_per_min: int = 120
     rate_chat_per_min: int = 20
-    # Số câu hỏi trợ lý mỗi ngày của tài khoản người nhà (QĐ-62); chủ không giới hạn theo ngày.
-    member_daily_turns: int = 60
+    # Hạn mức chi phí AI mỗi tháng của một tài khoản người nhà (QĐ-63, thay giới hạn 60 câu mỗi ngày của QĐ-62);
+    # chạm mức thì trợ lý tạm ngưng tới đầu tháng sau. Chủ không bị chặn.
+    member_monthly_usd: float = 30.0
     rate_user_per_min: int = 300
 
     @property

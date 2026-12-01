@@ -17,8 +17,8 @@ def _bearer(client, creds):
     return {"Authorization": f"Bearer {resp.json()['data']['access_token']}"}
 
 
-def _create_member(client, owner_h, email="me@example.com"):
-    resp = client.post("/api/v1/accounts", json={"name": "Mẹ", "email": email}, headers=owner_h)
+def _create_member(client, owner_h, username="methu"):
+    resp = client.post("/api/v1/accounts", json={"name": "Mẹ", "username": username}, headers=owner_h)
     assert resp.status_code == 201, resp.text
     data = resp.json()["data"]
     return data["account"], data["temp_password"]
@@ -29,7 +29,7 @@ def test_member_must_change_temp_password_then_uses_own_space(client, user):
     account, temp = _create_member(client, owner_h)
     assert account["role"] == "member" and account["must_change_password"]
 
-    login = client.post(LOGIN, json={"email": "me@example.com", "password": temp}).json()["data"]
+    login = client.post(LOGIN, json={"email": "methu", "password": temp}).json()["data"]
     assert login["user"]["must_change_password"] and login["user"]["role"] == "member"
     member_h = {"Authorization": f"Bearer {login['access_token']}"}
     blocked = client.get("/api/v1/system/status", headers=member_h)
@@ -55,7 +55,7 @@ def test_member_must_change_temp_password_then_uses_own_space(client, user):
 def test_member_cannot_reach_owner_only_parts(client, user):
     owner_h = _bearer(client, OWNER)
     _account, temp = _create_member(client, owner_h)
-    member_h = _bearer(client, {"email": "me@example.com", "password": temp})
+    member_h = _bearer(client, {"email": "methu", "password": temp})
     client.post(
         "/api/v1/auth/change-password",
         json={"current_password": temp, "new_password": "matkhau-cua-me-1"},
@@ -73,7 +73,7 @@ def test_member_does_not_see_owner_chats(client, user):
     created = client.post("/api/v1/chat/conversations", json={"title": "Lương thưởng"}, headers=owner_h)
     assert created.status_code == 201, created.text
     _account, temp = _create_member(client, owner_h)
-    member_h = _bearer(client, {"email": "me@example.com", "password": temp})
+    member_h = _bearer(client, {"email": "methu", "password": temp})
     client.post(
         "/api/v1/auth/change-password",
         json={"current_password": temp, "new_password": "matkhau-cua-me-1"},
@@ -86,7 +86,7 @@ def test_member_does_not_see_owner_chats(client, user):
 def test_disable_logs_out_everywhere_and_blocks_login(client, user):
     owner_h = _bearer(client, OWNER)
     account, temp = _create_member(client, owner_h)
-    tokens = client.post(LOGIN, json={"email": "me@example.com", "password": temp}).json()["data"]
+    tokens = client.post(LOGIN, json={"email": "methu", "password": temp}).json()["data"]
 
     listed = client.get("/api/v1/accounts", headers=owner_h).json()["data"]["items"]
     member = next(a for a in listed if a["id"] == account["id"])
@@ -94,7 +94,7 @@ def test_disable_logs_out_everywhere_and_blocks_login(client, user):
 
     out = client.post(f"/api/v1/accounts/{account['id']}/disabled", json={"disabled": True}, headers=owner_h)
     assert out.status_code == 200 and out.json()["data"]["account"]["sessions"] == []
-    again = client.post(LOGIN, json={"email": "me@example.com", "password": temp})
+    again = client.post(LOGIN, json={"email": "methu", "password": temp})
     assert again.status_code == 403 and again.json()["data"]["code"] == "ACCOUNT_DISABLED"
     assert (
         client.post("/api/v1/auth/refresh", json={"refresh_token": tokens["refresh_token"]}).status_code
@@ -104,7 +104,7 @@ def test_disable_logs_out_everywhere_and_blocks_login(client, user):
     assert old.status_code == 403
 
     client.post(f"/api/v1/accounts/{account['id']}/disabled", json={"disabled": False}, headers=owner_h)
-    assert client.post(LOGIN, json={"email": "me@example.com", "password": temp}).status_code == 200
+    assert client.post(LOGIN, json={"email": "methu", "password": temp}).status_code == 200
 
 
 def test_owner_cannot_be_disabled_and_owner_can_revoke_one_device(client, user):
@@ -112,7 +112,7 @@ def test_owner_cannot_be_disabled_and_owner_can_revoke_one_device(client, user):
     resp = client.post(f"/api/v1/accounts/{user.user_id}/disabled", json={"disabled": True}, headers=owner_h)
     assert resp.status_code == 400
     account, temp = _create_member(client, owner_h)
-    client.post(LOGIN, json={"email": "me@example.com", "password": temp})
+    client.post(LOGIN, json={"email": "methu", "password": temp})
     listed = client.get("/api/v1/accounts", headers=owner_h).json()["data"]["items"]
     sid = next(a for a in listed if a["id"] == account["id"])["sessions"][0]["id"]
     assert client.delete(f"/api/v1/accounts/sessions/{sid}", headers=owner_h).status_code == 200
@@ -130,9 +130,45 @@ def test_ai_tools_split_by_role_and_temp_password_never_reaches_ai(client, db, u
 
     spec = get_tool("tao_tai_khoan", "owner")
     ctx = ToolContext(session=db, user=user, conversation_id=None, now=datetime(2026, 12, 1, tzinfo=UTC))
-    out = spec.run(ctx, spec.input_model(ten="Bé Na", email="na@example.com"))
+    out = spec.run(ctx, spec.input_model(ten="Bé Na", ten_dang_nhap="bena", email=None))
     from app.core import accounts
 
     temp = accounts.reveal_temp_password(db, user.user_id, out.result["tai_khoan"]["id"])
     assert temp and temp not in repr(out.result) and temp not in repr(out.actions)
     assert out.actions[0]["screen"] == "settings_accounts"
+
+
+def test_login_by_username_email_optional_and_unique(client, user):
+    owner_h = _bearer(client, OWNER)
+    account, temp = _create_member(client, owner_h, username="Chi.Hai")
+    assert account["username"] == "chi.hai" and account["email"] is None
+    assert client.post(LOGIN, json={"email": "CHI.HAI", "password": temp}).status_code == 200
+    dup = client.post("/api/v1/accounts", json={"name": "Chị Hai 2", "username": "chi.hai"}, headers=owner_h)
+    assert dup.status_code == 409
+    bad = client.post("/api/v1/accounts", json={"name": "X", "username": "có dấu"}, headers=owner_h)
+    assert bad.status_code == 400
+    assert client.post(LOGIN, json=OWNER).status_code == 200  # chủ vẫn đăng nhập bằng email
+
+
+def test_member_stops_at_monthly_ai_budget(client, user, monkeypatch):
+    from app.core.config import get_settings
+
+    owner_h = _bearer(client, OWNER)
+    _account, temp = _create_member(client, owner_h)
+    member_h = _bearer(client, {"email": "methu", "password": temp})
+    client.post(
+        "/api/v1/auth/change-password",
+        json={"current_password": temp, "new_password": "matkhau-cua-me-1"},
+        headers=member_h,
+    )
+    monkeypatch.setattr(get_settings(), "member_monthly_usd", 0.0)
+    import uuid
+
+    resp = client.post(
+        "/api/v1/chat/messages",
+        json={"text": "xin chào", "client_message_id": str(uuid.uuid4())},
+        headers=member_h,
+    )
+    assert resp.status_code == 429 and resp.json()["data"]["code"] == "AI_BUDGET_EXCEEDED"
+    status = client.get("/api/v1/chat/status", headers=member_h).json()["data"]
+    assert status["monthly_limit_usd"] == 0.0

@@ -12,7 +12,8 @@ export interface AccountSession {
 export interface Account {
   id: number
   name: string
-  email: string
+  username: string | null
+  email: string | null
   role: 'owner' | 'member'
   disabled: boolean
   must_change_password: boolean
@@ -30,8 +31,8 @@ export async function listAccounts(): Promise<Account[]> {
   return (await apiGet<{ items: Account[] }>('/accounts')).items
 }
 
-export function createAccount(name: string, email: string): Promise<AccountWithPassword> {
-  return apiPost<AccountWithPassword>('/accounts', { name, email })
+export function createAccount(name: string, username: string, email: string): Promise<AccountWithPassword> {
+  return apiPost<AccountWithPassword>('/accounts', { name, username, email: email || null })
 }
 
 export async function getTempPassword(id: number): Promise<string | null> {

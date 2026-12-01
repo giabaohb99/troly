@@ -23,8 +23,18 @@ import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/shared/ui/dialog'
 import { Input } from '@/shared/ui/input'
 import { Label } from '@/shared/ui/label'
+import { suggestUsername } from '@/modules/setting/utils/suggest-username'
 import { formatWhen } from '@/shared/utils/format'
 import { cn } from '@/shared/utils/cn'
+
+// Thông tin đăng nhập hiện cho chủ chép gửi người nhà.
+interface Shown {
+  name: string
+  login: string
+  password: string
+}
+
+const loginOf = (account: Account) => account.username ?? account.email ?? ''
 
 // Số máy hiện sẵn mỗi tài khoản, còn lại bấm Xem thêm.
 const SESSIONS_SHOWN = 3
@@ -37,7 +47,7 @@ export function AccountsPage() {
   const focusId = Number(params.get('id')) || null
   const accounts = useQuery({ queryKey: queryKeys.accounts.list, queryFn: listAccounts, refetchInterval: 30_000 })
   const [creating, setCreating] = useState(false)
-  const [shown, setShown] = useState<{ name: string; email: string; password: string } | null>(null)
+  const [shown, setShown] = useState<Shown | null>(null)
   const refresh = () => void queryClient.invalidateQueries({ queryKey: queryKeys.accounts.list })
 
   return (
@@ -47,7 +57,7 @@ export function AccountsPage() {
         Cấp tài khoản
       </Button>
       <p className="text-xs text-muted-foreground">
-        Người nhà chỉ thấy dữ liệu của chính họ (chat, chi tiêu, lịch, việc). Không dùng được Claude trên VPS, Zalo, ERP, Google, gym. Mỗi người tối đa 60 câu hỏi trợ lý mỗi ngày.
+        Người nhà chỉ thấy dữ liệu của chính họ (chat, chi tiêu, lịch, việc). Không dùng được Claude trên VPS, Zalo, ERP, Google, gym. Mỗi người tối đa 30 USD chi phí trợ lý mỗi tháng, hết thì tạm ngưng tới tháng sau.
       </p>
       {accounts.isPending && <SkeletonList rows={3} />}
       {accounts.isError && <ErrorState error={accounts.error} onRetry={() => void accounts.refetch()} />}
@@ -57,9 +67,9 @@ export function AccountsPage() {
       <CreateAccountDialog
         open={creating}
         onOpenChange={setCreating}
-        onCreated={(name, email, password) => {
+        onCreated={(value) => {
           refresh()
-          setShown({ name, email, password })
+          setShown(value)
         }}
       />
       <PasswordDialog shown={shown} onClose={() => setShown(null)} />
@@ -76,7 +86,7 @@ function AccountCard({
   account: Account
   highlight: boolean
   onChanged: () => void
-  onShowPassword: (value: { name: string; email: string; password: string }) => void
+  onShowPassword: (value: Shown) => void
 }) {
   const isOwner = account.role === 'owner'
   const [allSessions, setAllSessions] = useState(false)
@@ -85,7 +95,7 @@ function AccountCard({
   const reveal = useMutation({
     mutationFn: () => getTempPassword(account.id),
     onSuccess: (password) => {
-      if (password) onShowPassword({ name: account.name, email: account.email, password })
+      if (password) onShowPassword({ name: account.name, login: loginOf(account), password })
       else toast.info('Người này đã tự đổi mật khẩu, không còn mật khẩu tạm.')
     },
     onError,
@@ -94,7 +104,7 @@ function AccountCard({
     mutationFn: () => resetAccountPassword(account.id),
     onSuccess: (data) => {
       onChanged()
-      onShowPassword({ name: account.name, email: account.email, password: data.temp_password })
+      onShowPassword({ name: account.name, login: loginOf(account), password: data.temp_password })
     },
     onError,
   })
@@ -120,7 +130,10 @@ function AccountCard({
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="font-semibold">{account.name}</p>
-          <p className="truncate text-sm text-muted-foreground">{account.email}</p>
+          <p className="truncate text-sm text-muted-foreground">
+            {account.username ? `Tên đăng nhập: ${account.username}` : account.email}
+            {account.username && account.email ? ` · ${account.email}` : ''}
+          </p>
         </div>
         <div className="flex shrink-0 flex-wrap justify-end gap-1">
           <Badge variant={isOwner ? 'default' : 'secondary'}>{isOwner ? 'Chủ' : 'Người nhà'}</Badge>
@@ -215,12 +228,16 @@ function CreateAccountDialog({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  onCreated: (name: string, email: string, password: string) => void
+  onCreated: (shown: Shown) => void
 }) {
   const [name, setName] = useState('')
+  const [username, setUsername] = useState('')
+  // Chưa tự gõ tên đăng nhập thì gợi ý theo tên.
+  const [usernameTouched, setUsernameTouched] = useState(false)
   const [email, setEmail] = useState('')
   const submitting = useRef(false)
-  const create = useMutation({ mutationFn: () => createAccount(name.trim(), email.trim()) })
+  const shownUsername = usernameTouched ? username : suggestUsername(name)
+  const create = useMutation({ mutationFn: () => createAccount(name.trim(), shownUsername.trim(), email.trim()) })
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -230,8 +247,10 @@ function CreateAccountDialog({
       const data = await create.mutateAsync()
       onOpenChange(false)
       setName('')
+      setUsername('')
+      setUsernameTouched(false)
       setEmail('')
-      onCreated(data.account.name, data.account.email, data.temp_password)
+      onCreated({ name: data.account.name, login: loginOf(data.account), password: data.temp_password })
     } catch (error) {
       toast.error(getErrorMessage(error))
     } finally {
@@ -252,8 +271,26 @@ function CreateAccountDialog({
             <Input id="acc-name" value={name} maxLength={80} placeholder="Ví dụ: Mẹ" onChange={(e) => setName(e.target.value)} required />
           </div>
           <div className="flex flex-col gap-2">
-            <Label htmlFor="acc-email">Email đăng nhập</Label>
-            <Input id="acc-email" type="email" inputMode="email" autoCapitalize="none" value={email} maxLength={200} onChange={(e) => setEmail(e.target.value)} required />
+            <Label htmlFor="acc-username">Tên đăng nhập</Label>
+            <Input
+              id="acc-username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              value={shownUsername}
+              maxLength={30}
+              placeholder="ví dụ: me, bena"
+              onChange={(e) => {
+                setUsernameTouched(true)
+                setUsername(e.target.value.toLowerCase())
+              }}
+              required
+            />
+            <p className="text-xs text-muted-foreground">3 tới 30 ký tự: chữ không dấu, số, dấu chấm, gạch dưới.</p>
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="acc-email">Email (không bắt buộc)</Label>
+            <Input id="acc-email" type="email" inputMode="email" autoCapitalize="none" value={email} maxLength={200} onChange={(e) => setEmail(e.target.value)} />
           </div>
           <Button type="submit" disabled={create.isPending}>
             {create.isPending && <Loader2 className="size-4 animate-spin" />}
@@ -265,10 +302,10 @@ function CreateAccountDialog({
   )
 }
 
-function PasswordDialog({ shown, onClose }: { shown: { name: string; email: string; password: string } | null; onClose: () => void }) {
+function PasswordDialog({ shown, onClose }: { shown: Shown | null; onClose: () => void }) {
   const copy = () => {
     if (!shown) return
-    const text = `Trợ lý: https://assistant.baohuynh.io.vn\nEmail: ${shown.email}\nMật khẩu tạm: ${shown.password}`
+    const text = `Trợ lý: https://assistant.baohuynh.io.vn (app Android: https://assistant.baohuynh.io.vn/tai-app)\nTên đăng nhập: ${shown.login}\nMật khẩu tạm: ${shown.password}`
     void navigator.clipboard
       .writeText(text)
       .then(() => toast.success('Đã chép, gửi cho người nhà qua Zalo.'))
@@ -282,7 +319,7 @@ function PasswordDialog({ shown, onClose }: { shown: { name: string; email: stri
           <DialogDescription>Gửi riêng cho người đó. Đăng nhập lần đầu họ phải đổi; sau đó mật khẩu tạm hết hiệu lực.</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-1 rounded-xl bg-secondary p-4 text-sm">
-          <span className="text-muted-foreground">{shown?.email}</span>
+          <span className="text-muted-foreground">Tên đăng nhập: {shown?.login}</span>
           <span className="font-mono text-2xl font-semibold tracking-wider">{shown?.password}</span>
         </div>
         <Button onClick={copy}>

@@ -91,15 +91,18 @@ def serialize_user(user: User) -> dict:
         "id": user.id,
         "name": user.name,
         "email": user.email,
+        "username": user.username,
         "timezone": user.timezone,
         "role": user.role,
         "must_change_password": user.must_change_password,
     }
 
 
-def login(session: Session, email: str, password: str, label: str | None, ip: str) -> dict:
+def login(session: Session, login_name: str, password: str, label: str | None, ip: str) -> dict:
+    """`login_name`: email (có @) hoặc tên đăng nhập (QĐ-63), không phân biệt hoa thường."""
     limiter.hit(f"login:{ip}", get_settings().rate_login_per_15min, 15 * 60)
-    user = session.scalar(select(User).where(User.email == email.strip()))
+    key = login_name.strip()
+    user = session.scalar(select(User).where(User.email == key if "@" in key else User.username == key))
     if user is None or not verify_password(password, user.password_hash):
         raise InvalidCredentials()
     if user.disabled_at is not None:

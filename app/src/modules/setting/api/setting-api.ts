@@ -20,6 +20,8 @@ export interface CostStatus {
   month_usd: number
   monthly_warn_usd: number
   over_monthly_warning: boolean
+  // Người nhà (QĐ-63): hạn mức chặn của riêng tài khoản; chủ thì null.
+  monthly_limit_usd?: number | null
 }
 
 export const getProfile = () => apiGet<Profile>('/memory/profile')

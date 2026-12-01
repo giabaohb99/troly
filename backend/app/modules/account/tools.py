@@ -14,7 +14,13 @@ from app.core import accounts
 class CreateInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     ten: str = Field(description="Tên người dùng, ví dụ Mẹ, Bé Na, chị Hai")
-    email: str = Field(description="Email dùng để đăng nhập; người dùng phải nói rõ, không tự bịa")
+    ten_dang_nhap: str = Field(
+        description=(
+            "Tên đăng nhập 3 tới 30 ký tự, chữ thường không dấu, số, dấu chấm, gạch dưới (ví dụ me, bena, chi.hai). "
+            "Người dùng không nói thì tự đặt từ tên, bỏ dấu, viết liền"
+        )
+    )
+    email: str | None = Field(description="Email nếu người dùng nói rõ; không có thì null, không tự bịa")
 
 
 class ListInput(BaseModel):
@@ -23,12 +29,12 @@ class ListInput(BaseModel):
 
 class FindInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    tai_khoan: str = Field(description="Email hoặc tên tài khoản")
+    tai_khoan: str = Field(description="Tên đăng nhập, email hoặc tên người dùng")
 
 
 class LockInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    tai_khoan: str = Field(description="Email hoặc tên tài khoản")
+    tai_khoan: str = Field(description="Tên đăng nhập, email hoặc tên người dùng")
     khoa: bool = Field(description="true = khóa và đăng xuất mọi máy; false = mở khóa")
 
 
@@ -40,6 +46,7 @@ def _brief(a: dict) -> dict:
     return {
         "id": a["id"],
         "ten": a["name"],
+        "ten_dang_nhap": a["username"],
         "email": a["email"],
         "vai": "chủ" if a["role"] == accounts.OWNER else "người nhà",
         "bi_khoa": a["disabled"],
@@ -57,14 +64,14 @@ def _accounts_card(label: str, account_id: int | None = None) -> dict:
 
 def run_create(ctx: ToolContext, data: CreateInput) -> ToolOutput:
     account, _password = accounts.create_member(
-        ctx.session, ctx.user.user_id, data.ten, data.email, ctx.user.timezone
+        ctx.session, ctx.user.user_id, data.ten, data.ten_dang_nhap, data.email, ctx.user.timezone
     )
     return ToolOutput(
         result={
             "tai_khoan": _brief(account),
             "ghi_chu": (
                 "Đã tạo tài khoản người nhà. Mật khẩu tạm chỉ hiện trên màn Tài khoản (thẻ bên dưới), không có trong "
-                "kết quả này; đừng đoán hay đọc mật khẩu. Người kia đăng nhập bằng email và mật khẩu tạm, lần đầu phải "
+                "kết quả này; đừng đoán hay đọc mật khẩu. Người kia đăng nhập bằng tên đăng nhập và mật khẩu tạm, lần đầu "
                 "tự đổi mật khẩu. Người nhà không dùng được Claude trên VPS, Zalo, ERP, Google, gym."
             ),
         },
@@ -109,7 +116,7 @@ TOOLS = [
         name="tao_tai_khoan",
         label="Đang tạo tài khoản",
         description=(
-            "Cấp tài khoản Trợ lý cho người nhà khi người dùng nhờ. Cần tên và email người dùng nói rõ. Người nhà chỉ "
+            "Cấp tài khoản Trợ lý cho người nhà khi người dùng nhờ. Cần tên; tên đăng nhập tự đặt nếu không được nói. Người nhà chỉ "
             "dùng phần của riêng họ (chat, chi tiêu, lịch, việc, lịch trình), không thấy dữ liệu của người khác."
         ),
         input_model=CreateInput,

@@ -39,6 +39,8 @@ def ai_cost(session: Session, user: UserContext) -> dict:
         "today_usd": round(float(row.today_user), 4),
         "month_usd": round(float(row.month_user), 4),
         "monthly_warn_usd": warn,
+        # Người nhà (QĐ-63): hạn mức chặn của riêng tài khoản này; chủ thì null (chỉ cảnh báo, không chặn).
+        "monthly_limit_usd": None if getattr(user, "is_owner", True) else get_settings().member_monthly_usd,
         "over_monthly_warning": float(row.month_all) > warn,
         "cache_read_ratio_7d": round(row.cache_read / row.prompt_all, 3) if row.prompt_all else None,
     }

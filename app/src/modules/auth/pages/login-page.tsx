@@ -44,8 +44,8 @@ export function LoginPage() {
       </div>
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <div className="flex flex-col gap-2">
-          <Label htmlFor="email">Email</Label>
-          <Input id="email" type="email" inputMode="email" autoComplete="username" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <Label htmlFor="email">Tên đăng nhập hoặc email</Label>
+          <Input id="email" type="text" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} required />
         </div>
         <div className="flex flex-col gap-2">
           <Label htmlFor="password">Mật khẩu</Label>
@@ -61,6 +61,11 @@ export function LoginPage() {
           Đăng nhập
         </Button>
       </form>
+      {!isNative && (
+        <a href="/tai-app" className="text-center text-sm font-medium text-primary">
+          Tải app Android
+        </a>
+      )}
     </div>
   )
 }

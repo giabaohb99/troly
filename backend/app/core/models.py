@@ -27,7 +27,9 @@ class User(TimestampMixin, Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(Text)
-    email: Mapped[str] = mapped_column(CITEXT, unique=True)
+    # QĐ-63: đăng nhập bằng email hoặc tên đăng nhập; người nhà có thể không có email.
+    email: Mapped[str | None] = mapped_column(CITEXT, unique=True)
+    username: Mapped[str | None] = mapped_column(CITEXT, unique=True)
     password_hash: Mapped[str] = mapped_column(Text)
     timezone: Mapped[str] = mapped_column(Text, server_default="Asia/Ho_Chi_Minh")
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

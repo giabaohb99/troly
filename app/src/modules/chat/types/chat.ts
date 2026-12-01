@@ -83,5 +83,7 @@ export interface ChatStatus {
   today_usd: number
   month_usd: number
   monthly_warn_usd: number
+  // Người nhà (QĐ-63): hạn mức chặn của riêng tài khoản; chủ thì null.
+  monthly_limit_usd?: number | null
   over_monthly_warning: boolean
 }

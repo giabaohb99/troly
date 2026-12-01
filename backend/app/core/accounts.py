@@ -5,6 +5,7 @@ VPS, Zalo, kết nối ERP, Google, báo cáo gym, quản lý tài khoản. Ch�
 danh sách công cụ AI (`app.ai.registry`, nhóm trong `OWNER_ONLY_GROUPS`).
 """
 
+import re
 import secrets
 
 from sqlalchemy import func, select, update
@@ -33,6 +34,7 @@ OWNER_ONLY_GROUPS = frozenset({"zalo", "claude_job", "connectors", "google", "gy
 # Đang dùng mật khẩu tạm thì chỉ được đổi mật khẩu, xem mình, đăng xuất.
 PASSWORD_CHANGE_PATHS = ("/api/v1/auth/", "/api/v1/client-logs")
 
+USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{2,29}$")
 _TEMP_PROVIDER = "temp_password"
 _TEMP_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
 
@@ -121,6 +123,7 @@ def serialize_account(session: Session, user: User) -> dict:
         "id": user.id,
         "name": user.name,
         "email": user.email,
+        "username": user.username,
         "role": user.role,
         "disabled": user.disabled_at is not None,
         "must_change_password": user.must_change_password,
@@ -144,17 +147,29 @@ def list_accounts(session: Session, owner_id: int) -> list[dict]:
     return [serialize_account(session, u) for u in users]
 
 
-def create_member(session: Session, owner_id: int, name: str, email: str, timezone: str) -> tuple[dict, str]:
-    """Cấp tài khoản thành viên. Trả (tài khoản, mật khẩu tạm); mật khẩu tạm không bao giờ đưa cho AI."""
+def create_member(
+    session: Session, owner_id: int, name: str, username: str, email: str | None, timezone: str
+) -> tuple[dict, str]:
+    """Cấp tài khoản thành viên, đăng nhập bằng tên đăng nhập (email không bắt buộc, QĐ-63).
+    Trả (tài khoản, mật khẩu tạm); mật khẩu tạm không bao giờ đưa cho AI."""
     _require_owner(session, owner_id)
-    name, email = name.strip(), email.strip().lower()
+    name, username = name.strip(), username.strip().lower()
+    email = (email or "").strip().lower() or None
     if not name or len(name) > 80:
         raise ValidationError(fields={"name": "Tên từ 1 tới 80 ký tự."})
-    if "@" not in email or len(email) > 200 or " " in email:
+    if not USERNAME_RE.match(username):
+        raise ValidationError(
+            fields={
+                "username": "Tên đăng nhập 3 tới 30 ký tự: chữ không dấu, số, dấu chấm, gạch dưới, gạch ngang."
+            }
+        )
+    if email is not None and ("@" not in email or len(email) > 200 or " " in email):
         raise ValidationError(fields={"email": "Email chưa đúng."})
-    if session.scalar(select(User.id).where(User.email == email)) is not None:
+    if session.scalar(select(User.id).where(User.username == username)) is not None:
+        raise AppError("Tên đăng nhập này đã có người dùng.", code="CONFLICT", status=409)
+    if email is not None and session.scalar(select(User.id).where(User.email == email)) is not None:
         raise AppError("Email này đã có tài khoản.", code="CONFLICT", status=409)
-    user = User(name=name, email=email, password_hash="!", timezone=timezone, role=MEMBER)
+    user = User(name=name, username=username, email=email, password_hash="!", timezone=timezone, role=MEMBER)
     session.add(user)
     session.flush()
     password = _set_temp_password(user)
@@ -210,15 +225,19 @@ def revoke_session(session: Session, owner_id: int, session_id: int) -> None:
 
 
 def find_account(session: Session, owner_id: int, key: str) -> dict:
-    """Tìm theo email hoặc tên (không dấu cách hoa thường) cho công cụ AI."""
+    """Tìm theo tên đăng nhập, email hoặc tên (không phân biệt hoa thường) cho công cụ AI."""
     _require_owner(session, owner_id)
     key = key.strip().lower()
     users = session.scalars(select(User).order_by(User.id)).all()
-    exact = [u for u in users if u.email.lower() == key or u.name.lower() == key]
+
+    def keys(u: User) -> list[str]:
+        return [k.lower() for k in (u.username, u.email, u.name) if k]
+
+    exact = [u for u in users if key in keys(u)]
     if not exact:
-        exact = [u for u in users if key and (key in u.email.lower() or key in u.name.lower())]
+        exact = [u for u in users if key and any(key in k for k in keys(u))]
     if not exact:
         raise NotFoundError(f"Không thấy tài khoản nào khớp {key}.")
     if len(exact) > 1:
-        raise ValidationError(f"Có {len(exact)} tài khoản khớp, nói rõ email.")
+        raise ValidationError(f"Có {len(exact)} tài khoản khớp, nói rõ tên đăng nhập.")
     return serialize_account(session, exact[0])
