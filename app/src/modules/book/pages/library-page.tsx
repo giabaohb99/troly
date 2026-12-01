@@ -191,12 +191,16 @@ function Chip({ active, label, onClick, disabled }: { active: boolean; label: st
   )
 }
 
-function Cover({ id, title, busy, series }: { id: number; title: string; busy: boolean; series?: number }) {
-  // Bìa chữ màu theo mã: dễ phân biệt, khỏi tải ảnh bìa.
+function Cover({ id, title, busy, series, url }: { id: number; title: string; busy: boolean; series?: number; url?: string | null }) {
+  // Ảnh bìa dựng từ trang đầu tệp PDF (QĐ-68); chưa có thì bìa chữ màu theo mã.
   const hue = (id * 47) % 360
+  const [broken, setBroken] = useState(false)
   return (
-    <div className="relative flex h-24 w-16 shrink-0 items-center justify-center rounded-md p-1.5 text-center text-[10px] leading-tight font-semibold text-white shadow-sm" style={{ background: `hsl(${hue} 45% 38%)` }}>
-      {busy ? <Loader2 className="size-4 animate-spin" /> : <span className="line-clamp-5">{title}</span>}
+    <div className="relative flex h-24 w-16 shrink-0 items-center justify-center overflow-visible rounded-md p-1.5 text-center text-[10px] leading-tight font-semibold text-white shadow-sm" style={{ background: `hsl(${hue} 45% 38%)` }}>
+      {url && !broken ? (
+        <img src={url} alt="" loading="lazy" className="absolute inset-0 size-full rounded-md object-cover" onError={() => setBroken(true)} />
+      ) : null}
+      {busy ? <Loader2 className="relative size-4 animate-spin" /> : !url || broken ? <span className="line-clamp-5">{title}</span> : null}
       {series ? <span className="absolute -right-1 -bottom-1 rounded bg-foreground px-1 text-[9px] text-background">{series} tập</span> : null}
     </div>
   )
@@ -269,7 +273,7 @@ function EntryCard({
     return (
       <li className="flex gap-3 rounded-2xl border bg-card p-3">
         <button type="button" className="shrink-0" onClick={() => onSeries(s)} aria-label={`Xem các tập của ${s.title}`}>
-          <Cover id={s.id + 1000} title={s.title} busy={s.status === 'processing'} series={s.volumes.length} />
+          <Cover id={s.id + 1000} title={s.title} busy={s.status === 'processing'} series={s.volumes.length} url={s.cover_url} />
         </button>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <button type="button" className="line-clamp-2 text-left font-semibold" onClick={() => onSeries(s)}>
@@ -302,7 +306,7 @@ function EntryCard({
   return (
     <li className="flex gap-3 rounded-2xl border bg-card p-3">
       <Link to={`/sach/${b.id}`} className="shrink-0">
-        <Cover id={b.id} title={b.title} busy={b.status === 'processing'} />
+        <Cover id={b.id} title={b.title} busy={b.status === 'processing'} url={b.cover_url} />
       </Link>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <Link to={`/sach/${b.id}`} className="line-clamp-2 font-semibold">

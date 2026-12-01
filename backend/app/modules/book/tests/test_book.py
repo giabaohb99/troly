@@ -1,4 +1,5 @@
 import os
+import re
 
 import pytest
 from moto import mock_aws
@@ -10,7 +11,7 @@ from app.core.context import UserContext
 from app.core.errors import NotFoundError, ValidationError
 from app.core.models import JobQueue
 from app.modules.book import extract, service, sources, tools
-from app.modules.book.models import Book, BookScan, BookSection
+from app.modules.book.models import Book, BookPara, BookScan, BookSection
 from app.modules.file import service as file_service
 
 FONT_DIR = os.environ.get("TROLY_FONT_DIR", "/usr/share/fonts/truetype/dejavu")
@@ -342,3 +343,94 @@ def test_api_endpoints(auth_client, db, user, s3, fake_ai):
     assert auth_client.patch(f"/api/v1/books/{bid}", json={"approve_genre": True}).status_code == 200
     assert auth_client.delete(f"/api/v1/books/{bid}").json()["data"]["deleted"] == 1
     assert auth_client.get(f"/api/v1/books/{bid}").status_code == 404
+
+
+def test_drop_cap_joins_the_line_beside_it():
+    lines = [
+        {"text": "T", "size": 22.5, "bold": False, "x0": 140, "x1": 152, "y0": 575, "y1": 599},
+        {"text": "(1976)", "size": 11, "bold": False, "x0": 289, "x1": 322, "y0": 540, "y1": 560},
+        {
+            "text": "rác Mộc Cường Ba lại trêu ngươi ông",
+            "size": 15,
+            "bold": False,
+            "x0": 160,
+            "x1": 500,
+            "y0": 577,
+            "y1": 595,
+        },
+        {
+            "text": "lần chần mãi không chịu nói.",
+            "size": 15,
+            "bold": False,
+            "x0": 110,
+            "x1": 400,
+            "y0": 600,
+            "y1": 618,
+        },
+    ]
+    out = extract.merge_drop_caps(lines, 15)
+    assert [ln["text"] for ln in out] == [
+        "(1976)",
+        "Trác Mộc Cường Ba lại trêu ngươi ông",
+        "lần chần mãi không chịu nói.",
+    ]
+    # Chữ cái nhỏ cỡ thân bài (vd. "A" đứng riêng một dòng) thì không ghép.
+    plain = [{**lines[0], "text": "A", "size": 15}, lines[2]]
+    assert len(extract.merge_drop_caps(plain, 15)) == 2
+
+
+def test_garbage_ocr_lines_and_ocr_only_for_scanned_books():
+    assert extract._garbage("Ae al (®) =®")
+    assert extract._garbage("~~ * | =")
+    assert not extract._garbage("Trác Mộc Cường Ba lại trêu ngươi ông")
+    doc = extract.open_pdf(_pdf(PAGES))
+    assert extract.needs_ocr(doc, 1, doc.page_count) is False
+
+
+def test_reprocess_keeps_notes_progress_and_meta(db, user, s3, fake_ai, monkeypatch):
+    b = _ready(db, user)
+    db.refresh(b)
+    assert b.cover_file_id  # ảnh bìa dựng từ trang 1
+    sec = service.get_book(db, user, b.id)["sections"][2]
+    para = sec["p_from"] + 1
+    service.save_progress(db, user.user_id, b.id, sec["seq"], para, 3)
+    service.add_annotation(
+        db,
+        user.user_id,
+        b.id,
+        {
+            "kind": "highlight",
+            "section": sec["seq"],
+            "start_p": para,
+            "start_off": 0,
+            "end_p": para,
+            "end_off": 8,
+        },
+    )
+    old_text = db.get(BookPara, (b.id, para)).text
+    # Bản trích mới thêm một đoạn ở đầu sách: số đoạn dời, chữ đầu đoạn cũ thêm một ký tự (như sửa drop cap).
+    real_build = extract.build
+
+    def shifted(pages, outline=None):
+        built = real_build(pages, outline)
+        for s in built.sections:
+            s.html = s.html.replace(old_text, "X" + old_text)
+        first = built.sections[0]
+        first.html = '<p data-i="0" data-page="1">Đoạn mới.</p>\n' + re.sub(
+            r'data-i="(\d+)"', lambda m: f'data-i="{int(m[1]) + 1}"', first.html
+        )
+        for s in built.sections[1:]:
+            s.html = re.sub(r'data-i="(\d+)"', lambda m: f'data-i="{int(m[1]) + 1}"', s.html)
+            s.p_from, s.p_to = s.p_from + 1, s.p_to + 1
+        first.p_to += 1
+        return built
+
+    monkeypatch.setattr(extract, "build", shifted)
+    before = fake_ai.count("book_metadata")
+    assert service.reprocess_all(db) == 1
+    out = service.process_book(db, b.id, keep_meta=True)
+    assert out["anchors_moved"] == 2 and fake_ai.count("book_metadata") == before
+    [note] = service.list_annotations(db, user.user_id, b.id)
+    assert (note["start_p"], note["start_off"], note["end_off"]) == (para + 1, 1, 9)
+    assert service.get_book(db, user, b.id)["progress"]["paragraph"] == para + 1
+    assert service.get_book(db, user, b.id)["title"] == "Nhà đầu tư thông minh"

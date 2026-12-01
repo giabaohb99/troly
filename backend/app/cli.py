@@ -354,6 +354,17 @@ def cmd_import_books(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_reprocess_books(args: argparse.Namespace) -> int:
+    """Trích lại chữ mọi sách sau khi sửa bộ trích (QĐ-68); giữ thông tin sách, dời ghi chú, vị trí đọc."""
+    from app.modules.book import service as book_service
+
+    with SessionLocal() as session:
+        count = book_service.reprocess_all(session)
+        session.commit()
+    print(f"Đã xếp {count} sách vào hàng trích lại; worker làm trong nền.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     import_all_models()
     parser = argparse.ArgumentParser(prog="python -m app.cli")
@@ -395,6 +406,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("folder")
     p.add_argument("--username", help="Tên đăng nhập người tải lên; bỏ trống là tài khoản chủ")
     p.set_defaults(func=cmd_import_books)
+
+    p = sub.add_parser("reprocess-books", help="Trích lại chữ mọi sách trong kho, giữ ghi chú và vị trí đọc")
+    p.set_defaults(func=cmd_reprocess_books)
 
     args = parser.parse_args(argv)
     return args.func(args)

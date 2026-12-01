@@ -66,6 +66,10 @@ class Book(TimestampMixin, Base):
         BigInteger, ForeignKey("tab_user.id", ondelete="SET NULL"), index=True
     )
     file_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("tab_file.id", ondelete="SET NULL"))
+    # Ảnh bìa JPEG nhỏ dựng từ trang đầu tệp PDF (QĐ-68); bộ nhiều tập dùng ảnh bìa của tập 1.
+    cover_file_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("tab_file.id", ondelete="SET NULL")
+    )
     series_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("tab_book_series.id", ondelete="CASCADE")
     )

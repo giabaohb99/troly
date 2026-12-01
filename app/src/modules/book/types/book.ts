@@ -14,6 +14,7 @@ export interface Author {
 
 export interface Book {
   id: number
+  cover_url: string | null
   title: string
   authors: Author[]
   translator: string | null
@@ -65,6 +66,7 @@ export interface SeriesEntry {
   meta_source: Book['meta_source']
   translator: string | null
   description: string | null
+  cover_url: string | null
   can_edit: boolean
   reading: { book_id: number; volume_no: number } | null
   status: Book['status']

@@ -80,7 +80,8 @@ def detect_volumes(doc) -> list[dict]:
     out = []
     for i, (title, start) in enumerate(vols):
         end = vols[i + 1][1] - 1 if i + 1 < len(vols) else doc.page_count
-        out.append({"title": title, "start": 1 if i == 0 else start, "end": max(end, start)})
+        # Trang trước tập 1 (bìa, trang tên sách) không vào bản đọc; bìa thành ảnh bìa của bộ.
+        out.append({"title": title, "start": start, "end": max(end, start)})
     return out
 
 
@@ -92,6 +93,40 @@ def _ocr_textpage(page):
         return page.get_textpage_ocr(language="vie+eng", dpi=200, full=True)
     except Exception:
         return None
+
+
+def needs_ocr(doc, start: int, end: int) -> bool:
+    """Sách quét thật: quá nửa số trang không có chữ. Sách có sẵn chữ thì trang chỉ có ảnh (bìa, minh họa) bỏ qua,
+    không nhận chữ (nhận chữ ảnh bìa ra toàn ký tự rác)."""
+    pages = list(range(start, end + 1))
+    step = max(1, len(pages) // 80)
+    sample = pages[::step]
+    empty = sum(1 for n in sample if len(doc[n - 1].get_text("text").strip()) < 10)
+    return empty > len(sample) * 0.5
+
+
+_JUNK = set("®©=~*|§¤¢£¥™<>{}[]^_@#$%&+")
+
+
+def _garbage(text: str) -> bool:
+    """Dòng nhận chữ hỏng (ảnh, hoa văn): ít chữ cái, nhiều ký hiệu lạ, hoặc toàn mẩu một hai ký tự."""
+    chars = [c for c in text if not c.isspace()]
+    if not chars:
+        return True
+    letters = sum(c.isalpha() for c in chars)
+    junk = sum(c in _JUNK for c in chars)
+    words = [w for w in text.split() if any(c.isalpha() for c in w)]
+    short = sum(1 for w in words if len(w) <= 2)
+    return letters < len(chars) * 0.6 or junk >= 2 or (len(words) >= 4 and short > len(words) * 0.7)
+
+
+def render_cover(doc, page_no: int, width: int = 360) -> bytes:
+    """Ảnh bìa JPEG nhỏ từ một trang (thường là trang 1 của tệp)."""
+    import pymupdf
+
+    page = doc[page_no - 1]
+    zoom = width / max(page.rect.width, 1)
+    return page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False).tobytes("jpeg", jpg_quality=80)
 
 
 def _lines(page, ocr: bool = True) -> tuple[list[dict], bool]:
@@ -106,6 +141,8 @@ def _lines(page, ocr: bool = True) -> tuple[list[dict], bool]:
             if not spans:
                 continue
             text = "".join(s["text"] for s in ln["spans"]).strip()
+            if tp is not None and _garbage(text):
+                continue
             chars = sum(len(s["text"]) for s in spans)
             size = max(spans, key=lambda s: len(s["text"]))["size"]
             bold = sum(len(s["text"]) for s in spans if s.get("flags", 0) & 16) > chars / 2
@@ -118,6 +155,36 @@ def _lines(page, ocr: bool = True) -> tuple[list[dict], bool]:
 
 def _furniture_key(text: str) -> str:
     return re.sub(r"\d+", "#", _plain(text)).strip()
+
+
+_CAP_RE = re.compile(r"^[\"“‘'«(]?[^\W\d_]$")
+
+
+def merge_drop_caps(lines: list[dict], body: float) -> list[dict]:
+    """Chữ cái lớn đầu chương (drop cap) PDF tách thành khối riêng: ghép vào đầu dòng ngay bên phải nó.
+
+    Ví dụ bản calibre của Mật Mã Tây Tạng: khối 'T' cỡ 22,5 đứng trước, dòng "rác Mộc Cường Ba..." cỡ 15 cùng
+    hàng bên phải. Không ghép được thì giữ nguyên.
+    """
+    out = list(lines)
+    for cap in [ln for ln in lines if _CAP_RE.match(ln["text"]) and ln["text"][-1:].isupper()]:
+        if cap["size"] < body * 1.25:
+            continue
+        targets = [
+            ln
+            for ln in out
+            if ln is not cap
+            and ln["x0"] >= cap["x1"] - 3
+            and cap["y0"] - (cap["y1"] - cap["y0"]) <= ln["y0"] < cap["y1"]
+            and ln["size"] < cap["size"]
+        ]
+        if not targets:
+            continue
+        target = min(targets, key=lambda ln: (not ln["text"][:1].islower(), ln["y0"], ln["x0"]))
+        idx = out.index(target)
+        out[idx] = {**target, "text": cap["text"] + target["text"], "x0": cap["x0"]}
+        out.remove(cap)
+    return out
 
 
 def _join(prev: str, nxt: str) -> str:
@@ -208,7 +275,7 @@ def build(pages: list[dict], outline: list[dict] | None = None) -> Extracted:
 
     for idx, (lines, h) in enumerate(zip(page_lines, heights, strict=True)):
         page_no = idx + 1
-        kept = [ln for ln in lines if not is_furniture(ln, h, page_no)]
+        kept = merge_drop_caps([ln for ln in lines if not is_furniture(ln, h, page_no)], rough_body)
         pages_text.append("\n".join(ln["text"] for ln in kept)[:PAGE_TEXT_MAX])
         if not kept:
             continue

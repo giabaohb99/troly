@@ -214,10 +214,16 @@ def _progress(p: BookProgress | None) -> dict | None:
 
 
 def serialize(
-    b: Book, user: UserContext, authors: list[dict], progress: BookProgress | None = None, notes: int = 0
+    b: Book,
+    user: UserContext,
+    authors: list[dict],
+    progress: BookProgress | None = None,
+    notes: int = 0,
+    cover_url: str | None = None,
 ) -> dict:
     return {
         "id": b.id,
+        "cover_url": cover_url,
         "title": b.title,
         "authors": authors,
         "translator": b.translator,
@@ -251,7 +257,26 @@ def _serialize_many(session: Session, user: UserContext, books: list[Book]) -> l
     authors = _authors_of(session, ids)
     progress = _progress_of(session, user.user_id, ids)
     notes = _note_counts(session, user.user_id, ids)
-    return [serialize(b, user, authors[b.id], progress.get(b.id), notes.get(b.id, 0)) for b in books]
+    covers = _cover_urls(session, books)
+    return [
+        serialize(b, user, authors[b.id], progress.get(b.id), notes.get(b.id, 0), covers.get(b.cover_file_id))
+        for b in books
+    ]
+
+
+def _cover_urls(session: Session, books: list[Book]) -> dict[int, str]:
+    """Link ký sẵn của ảnh bìa (mỗi ảnh một lần, bộ nhiều tập dùng chung)."""
+    out: dict[int, str] = {}
+    for b in books:
+        if not b.cover_file_id or b.cover_file_id in out or not b.uploaded_by:
+            continue
+        try:
+            url = file_service.get_file(session, b.uploaded_by, b.cover_file_id).get("download_url")
+        except NotFoundError:
+            continue
+        if url:
+            out[b.cover_file_id] = url
+    return out
 
 
 def list_books(
@@ -298,6 +323,7 @@ def list_books(
             meta_source=first["meta_source"],
             translator=first["translator"],
             description=first["description"],
+            cover_url=first["cover_url"],
             can_edit=first["can_edit"],
             reading={"book_id": reading["id"], "volume_no": reading["volume_no"]} if reading else None,
             status="processing" if any(v["status"] == "processing" for v in vols) else first["status"],
@@ -843,10 +869,98 @@ def _split_series(session: Session, b: Book, vols: list[dict], pdf_meta: dict, f
             _queue(session, b.uploaded_by, "book_process", target.id)
 
 
-def process_book(session: Session, book_id: int, next_page: int | None = None) -> dict:
-    """Việc nền `book_process`: (1) đọc từng trang (nhận chữ nếu là bản quét) theo đợt khoảng 50 giây, lưu tạm;
-    (2) đọc xong thì dựng HTML theo chương, chữ từng trang, mục lục; (3) AI điền thông tin (một lần mỗi sách
-    hoặc mỗi bộ). Tệp PDF trên R2 giữ nguyên, không sửa."""
+def _old_paragraphs(session: Session, book_id: int) -> list[tuple[int, str]]:
+    return [
+        (i, t)
+        for i, t in session.execute(select(BookPara.i, BookPara.text).where(BookPara.book_id == book_id))
+    ]
+
+
+def remap_anchors(
+    session: Session, b: Book, old: list[tuple[int, str]], new: list[tuple[int, int, int, str]]
+) -> int:
+    """Trích lại sách: dời vị trí đọc, ghi chú, highlight của mọi người sang đoạn mới tương ứng, không làm mất.
+
+    Khớp theo chữ (đoạn mới chứa đoạn cũ, ví dụ đoạn cũ mất chữ đầu do drop cap), không thấy thì theo vị trí tương
+    đối trong sách. Vị trí ký tự dời theo chỗ đoạn cũ nằm trong đoạn mới."""
+    if not old or not new:
+        return 0
+    old_text = dict(old)
+    new_by_i = {i: (seq, page, body) for i, seq, page, body in new}
+    new_order = [i for i, *_ in new]
+    keys: dict[str, int] = {}
+    for i, _seq, _page, body in new:
+        keys.setdefault(normalize(body), i)
+    n_old, n_new = max(i for i, _ in old) + 1, len(new_order)
+    cache: dict[int, tuple[int, int]] = {}
+
+    def map_one(i_old: int) -> tuple[int, int]:
+        # Trả (đoạn mới, độ lệch ký tự).
+        if i_old in cache:
+            return cache[i_old]
+        body = old_text.get(i_old, "")
+        key = normalize(body)
+        guess = min(n_new - 1, round(i_old * n_new / max(n_old, 1)))
+        result = (new_order[guess], 0)
+        if key and key in keys:
+            result = (keys[key], 0)
+        elif body:
+            lo, hi = max(0, guess - 80), min(n_new, guess + 80)
+            near = sorted(range(lo, hi), key=lambda k: abs(k - guess))
+            # Thử đoạn đầu dài trước, rồi ngắn hơn (chữ sai vị trí ở bản cũ làm đoạn dài không khớp).
+            for probe in dict.fromkeys(p for p in (body[:60], body[:25]) if len(p) >= 8):
+                hit = next((idx for idx in near if new_by_i[new_order[idx]][2].find(probe) >= 0), None)
+                if hit is not None:
+                    result = (new_order[hit], new_by_i[new_order[hit]][2].find(probe))
+                    break
+        cache[i_old] = result
+        return result
+
+    moved = 0
+    for a in session.scalars(select(BookAnnotation).where(BookAnnotation.book_id == b.id)):
+        sp, sd = map_one(a.start_p)
+        ep, ed = map_one(a.end_p)
+        if ep < sp:
+            ep, ed = sp, sd
+        seq, page, body = new_by_i[sp]
+        a.start_p, a.end_p = sp, ep
+        a.start_off = min(a.start_off + sd, len(body))
+        a.end_off = min(a.end_off + ed, len(new_by_i[ep][2]))
+        a.section_seq, a.page = seq, page
+        moved += 1
+    for p in session.scalars(select(BookProgress).where(BookProgress.book_id == b.id)):
+        i, _ = map_one(p.paragraph)
+        seq, page, _body = new_by_i[i]
+        p.paragraph, p.section_seq, p.page = i, seq, page
+        moved += 1
+    return moved
+
+
+def _make_cover(session: Session, b: Book, doc) -> None:
+    """Ảnh bìa từ trang 1 của tệp (sách lẻ, tập 1 của bộ); các tập sau dùng chung ảnh của tập 1."""
+    if b.cover_file_id or b.volume_no not in (None, 1) or not b.uploaded_by:
+        return
+    try:
+        data = extract.render_cover(doc, 1)
+        stored = file_service.store_generated_file(
+            session, b.uploaded_by, data, "image/jpeg", "bia.jpg", "book"
+        )
+    except Exception:
+        log.exception("Không dựng được ảnh bìa", extra={"book_id": b.id})
+        return
+    b.cover_file_id = stored["id"]
+    if b.series_id:
+        for v in session.scalars(select(Book).where(Book.series_id == b.series_id, Book.id != b.id)):
+            v.cover_file_id = stored["id"]
+
+
+def process_book(
+    session: Session, book_id: int, next_page: int | None = None, keep_meta: bool = False
+) -> dict:
+    """Việc nền `book_process`: (1) đọc từng trang theo đợt khoảng 50 giây, lưu tạm; chỉ nhận chữ (Tesseract)
+    khi sách là bản quét thật, sách có chữ thì bỏ trang chỉ có ảnh; (2) đọc xong thì dựng HTML theo chương, chữ
+    từng đoạn, mục lục, dời ghi chú và vị trí đọc sang bản mới; (3) AI điền thông tin (một lần mỗi sách hoặc mỗi bộ,
+    bỏ qua khi `keep_meta` lúc trích lại). Tệp PDF trên R2 giữ nguyên, không sửa."""
     b = session.get(Book, book_id)
     if b is None or b.deleted_at is not None:
         return {"skipped": True}
@@ -868,33 +982,43 @@ def process_book(session: Session, book_id: int, next_page: int | None = None) -
         b.status = "failed"
         return {"failed": True}
     meta = extract.pdf_meta(doc)
+    extra = {"keep_meta": True} if keep_meta else {}
     if next_page is None:
         session.execute(delete(BookScan).where(BookScan.book_id == b.id))
-        if b.series_id is None and b.page_start is None:
-            vols = extract.detect_volumes(doc)
-            if vols:
-                _split_series(session, b, vols, meta, filename)
+        vols = extract.detect_volumes(doc) if b.series_id is None or b.volume_no else []
+        if b.series_id is None and b.page_start is None and vols:
+            _split_series(session, b, vols, meta, filename)
+        elif b.series_id and b.volume_no and len(vols) >= b.volume_no:
+            v = vols[b.volume_no - 1]  # trích lại: khoảng trang theo cách tách mới (bỏ trang bìa trước tập 1)
+            b.page_start, b.page_end = v["start"], v["end"]
         if b.page_start is None:
             b.page_start, b.page_end = 1, doc.page_count
+        _make_cover(session, b, doc)
         b.text_pages = 0
         next_page = b.page_start
 
+    ocr = extract.needs_ocr(doc, b.page_start, b.page_end)
     started = time.monotonic()
     page = next_page
     while page <= b.page_end:
-        scan = extract.read_page(doc, page)
+        scan = extract.read_page(doc, page, ocr)
         session.merge(BookScan(book_id=b.id, page_no=page - b.page_start + 1, data=scan))
         page += 1
         if time.monotonic() - started > SCAN_SECONDS and page <= b.page_end:
             b.text_pages = page - b.page_start
             session.flush()
-            _queue(session, b.uploaded_by, "book_process", b.id, {"next_page": page})
+            _queue(session, b.uploaded_by, "book_process", b.id, {"next_page": page, **extra})
             return {"scanned_to": page - 1}
     session.flush()
+    # Trang cũ ngoài khoảng mới (vd. trích lại sau khi bỏ trang bìa) không còn dùng.
+    session.execute(
+        delete(BookScan).where(BookScan.book_id == b.id, BookScan.page_no > b.page_end - b.page_start + 1)
+    )
 
     scans = session.scalars(select(BookScan).where(BookScan.book_id == b.id).order_by(BookScan.page_no))
     outline = extract.range_outline(doc, b.page_start, b.page_end)
     built = extract.build([s.data for s in scans], outline)
+    old = _old_paragraphs(session, b.id)
     session.execute(delete(BookPage).where(BookPage.book_id == b.id))
     session.execute(delete(BookSection).where(BookSection.book_id == b.id))
     session.execute(delete(BookPara).where(BookPara.book_id == b.id))
@@ -903,6 +1027,7 @@ def process_book(session: Session, book_id: int, next_page: int | None = None) -
         if content.strip():
             filled += 1
             session.add(BookPage(book_id=b.id, page_no=no, content=content))
+    new: list[tuple[int, int, int, str]] = []
     for s in built.sections:
         session.add(
             BookSection(
@@ -917,16 +1042,19 @@ def process_book(session: Session, book_id: int, next_page: int | None = None) -
                 html=s.html,
             )
         )
-        for kind, i, page, body in extract.section_paragraphs(s.html):
-            session.add(BookPara(book_id=b.id, i=i, section_seq=s.seq, page=page, kind=kind, text=body))
+        for kind, i, para_page, body in extract.section_paragraphs(s.html):
+            session.add(BookPara(book_id=b.id, i=i, section_seq=s.seq, page=para_page, kind=kind, text=body))
+            new.append((i, s.seq, para_page, body))
     session.execute(delete(BookScan).where(BookScan.book_id == b.id))
+    session.flush()
+    moved = remap_anchors(session, b, old, new)
     b.page_count, b.text_pages, b.ocr_pages, b.outline = (
         built.page_count,
         filled,
         built.ocr_pages,
         outline or None,
     )
-    if b.meta_source == "file" and b.series_id is None:
+    if not keep_meta and b.meta_source == "file" and b.series_id is None:
         authors, translators = split_people(meta.get("author"))
         if meta.get("title"):
             b.title = _clean(meta["title"], 300)
@@ -935,7 +1063,8 @@ def process_book(session: Session, book_id: int, next_page: int | None = None) -
         if translators and not b.translator:
             b.translator = _clean(", ".join(translators), 300)
     # AI điền thông tin: sách lẻ một lần; bộ nhiều tập chỉ tập 1 gọi rồi áp cho cả bộ.
-    if b.meta_source != "user" and b.volume_no in (None, 1) and _ai_allowed(session, b.uploaded_by):
+    ai_ok = not keep_meta and b.meta_source != "user" and b.volume_no in (None, 1)
+    if ai_ok and _ai_allowed(session, b.uploaded_by):
         try:
             volumes = (
                 session.scalar(select(func.count()).where(Book.series_id == b.series_id))
@@ -961,7 +1090,18 @@ def process_book(session: Session, book_id: int, next_page: int | None = None) -
         "text_pages": filled,
         "sections": len(built.sections),
         "ocr": built.ocr_pages,
+        "anchors_moved": moved,
     }
+
+
+def reprocess_all(session: Session) -> int:
+    """Trích lại mọi sách (sau khi sửa bộ trích), giữ thông tin sách, dời ghi chú và vị trí đọc theo bản mới."""
+    ids = list(session.scalars(select(Book.id).where(Book.deleted_at.is_(None)).order_by(Book.id)))
+    for book_id in ids:
+        b = session.get(Book, book_id)
+        b.status = "processing"
+        _queue(session, b.uploaded_by, "book_process", book_id, {"keep_meta": True})
+    return len(ids)
 
 
 class SectionNotes(BaseModel):

@@ -4,7 +4,10 @@ from app.modules.book import service
 
 
 def run_process(session, job) -> dict:
-    return service.process_book(session, int(job.payload["book_id"]), job.payload.get("next_page"))
+    payload = job.payload
+    return service.process_book(
+        session, int(payload["book_id"]), payload.get("next_page"), keep_meta=bool(payload.get("keep_meta"))
+    )
 
 
 def run_summary(session, job) -> dict:
