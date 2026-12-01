@@ -66,7 +66,7 @@ def upgrade() -> None:
         SELECT s.book_id, m[2]::int, s.seq, m[3]::int, m[1],
                replace(replace(replace(m[4], '&lt;', '<'), '&gt;', '>'), '&amp;', '&')
         FROM tab_book_section s,
-             regexp_matches(s.html, '<(h2|h3|p) data-i="(\d+)" data-page="(\d+)">([^<]*)</(?:h2|h3|p)>', 'g') AS m
+             regexp_matches(s.html, '<(h2|h3|p) data-i="(\d+)" data-page="(\d+)">([^<]*)</(h2|h3|p)>', 'g') AS m
         ON CONFLICT DO NOTHING
         """
     )
