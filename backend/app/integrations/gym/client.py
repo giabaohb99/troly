@@ -1,4 +1,5 @@
-"""App gym (gym.baohuynh.io.vn) qua cửa chỉ đọc `/api/integration/summary` (QĐ-54). Trợ lý không ghi gì sang gym.
+"""App gym (gym.baohuynh.io.vn) qua cửa tích hợp: đọc `/api/integration/summary` (QĐ-54) và nhờ trợ lý gym ghi
+`/api/integration/coach` (QĐ-65): Trợ lý chuyển nguyên câu người dùng, trợ lý gym ghi bằng công cụ của nó.
 
 Khóa `GYM_API_KEY` gửi ở header `X-Integration-Key`, chỉ ở .env VPS và troly-secrets. Kết quả đệm 5 phút theo
 (username, from, to). Thiếu env thì `GymNotConnected`; lỗi mạng hoặc gym trả lỗi thì `GymUnavailable`, nơi gọi
@@ -18,6 +19,9 @@ from app.core.errors import AppError
 log = logging.getLogger("troly.gym")
 
 SUMMARY_PATH = "/api/integration/summary"
+COACH_PATH = "/api/integration/coach"
+# Trợ lý gym gọi Claude và có thể gọi công cụ vài vòng.
+COACH_TIMEOUT = 90.0
 USER_AGENT = "troly-tro-ly-ca-nhan/1.0 (+https://assistant.baohuynh.io.vn)"
 TIMEOUT = 10.0
 CACHE_SECONDS = 300
@@ -103,3 +107,36 @@ def fetch_summary(from_: date | None = None, to: date | None = None, username: s
     with _cache_lock:
         _cache[key] = (now, data)
     return data
+
+
+def ask_coach(text: str, username: str | None = None, on_date: date | None = None) -> dict:
+    """Nhờ trợ lý gym làm việc ghi (QĐ-65). Trả {reply, actions, date}. Xong thì xóa đệm báo cáo để lần đọc sau thấy
+    dữ liệu mới. Lỗi như fetch_summary: thiếu cấu hình hoặc bị từ chối thì GymNotConnected, lỗi mạng thì GymUnavailable;
+    gym hết lượt AI trong ngày (429) thì báo câu của gym."""
+    s = get_settings()
+    if not (s.gym_base_url and s.gym_api_key):
+        raise GymNotConnected()
+    body = {"username": username or s.gym_username, "text": text[:1000]}
+    if on_date:
+        body["date"] = on_date.isoformat()
+    try:
+        with httpx.Client(transport=_transport, timeout=COACH_TIMEOUT) as client:
+            resp = client.post(
+                s.gym_base_url.rstrip("/") + COACH_PATH,
+                json=body,
+                headers={"X-Integration-Key": s.gym_api_key, "User-Agent": USER_AGENT},
+            )
+    except httpx.HTTPError as exc:
+        log.warning("Nhờ trợ lý gym lỗi mạng", extra={"error": type(exc).__name__})
+        raise GymUnavailable() from exc
+    if resp.status_code in (401, 404):
+        log.warning("App gym từ chối cửa ghi", extra={"status": resp.status_code})
+        raise GymNotConnected("App gym từ chối khóa, chưa bật cửa ghi, hoặc không có tài khoản gym này.")
+    try:
+        payload = resp.json()
+    except ValueError as exc:
+        raise GymUnavailable() from exc
+    if resp.status_code != 200 or not payload.get("success"):
+        raise GymUnavailable(payload.get("message") or None)
+    clear_cache()
+    return payload["data"]

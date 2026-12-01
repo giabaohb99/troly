@@ -129,3 +129,52 @@ def test_chat_turn_uses_gym_report(auth_client, gym, monkeypatch):
     )
     data = json.loads(result["content"])
     assert data["buoi_da_tap"] == 3 and "không phải đo" in data["dinh_duong"]["ghi_chu"]
+
+
+def test_ask_gym_coach_writes_for_the_linked_account(db, user, monkeypatch):
+    """QĐ-65: nho_tro_ly_gym chuyển câu nhờ sang trợ lý gym của đúng tài khoản gym liên kết, rồi xóa đệm báo cáo."""
+    from app.core.models import User
+
+    sent: list[dict] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/api/integration/coach" and request.headers["x-integration-key"] == KEY
+        sent.append(json.loads(request.content))
+        if sent[-1]["text"] == "het luot":
+            return httpx.Response(
+                429, json={"success": False, "message": "Hết lượt trợ lý hôm nay", "data": None}
+            )
+        return httpx.Response(
+            200,
+            json={
+                "success": True,
+                "message": "",
+                "data": {"reply": "Em ghi rồi.", "actions": ["Bench 60kg x 8"], "date": "2026-12-01"},
+            },
+        )
+
+    monkeypatch.setenv("GYM_BASE_URL", "https://gym.fake")
+    monkeypatch.setenv("GYM_API_KEY", KEY)
+    monkeypatch.setenv("GYM_USERNAME", "giabao")
+    get_settings.cache_clear()
+    client.set_transport(httpx.MockTransport(handle))
+    try:
+        db.get(User, user.user_id).gym_username = "lieu"
+        db.flush()
+        spec = get_tool("nho_tro_ly_gym")
+        ctx = ToolContext(session=db, user=user, conversation_id=None, now=None)
+        out = spec.run(ctx, spec.input_model(yeu_cau="bench 60 ký 8 cái", ngay=date(2026, 12, 1)))
+        assert sent[0] == {"username": "lieu", "text": "bench 60 ký 8 cái", "date": "2026-12-01"}
+        assert (
+            out.result["da_lam"] == ["Bench 60kg x 8"] and out.result["tro_ly_gym_tra_loi"] == "Em ghi rồi."
+        )
+        with pytest.raises(client.GymUnavailable) as err:
+            spec.run(ctx, spec.input_model(yeu_cau="het luot", ngay=None))
+        assert "Hết lượt" in str(err.value.message)
+    finally:
+        client.set_transport(None)
+        get_settings.cache_clear()
+
+
+def test_ask_gym_is_owner_only():
+    assert get_tool("nho_tro_ly_gym", "member") is None

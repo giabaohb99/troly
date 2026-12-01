@@ -1,4 +1,4 @@
-"""Công cụ AI của module gym (QĐ-54, agent AI): đọc báo cáo tập luyện từ app gym, chỉ đọc.
+"""Công cụ AI của module gym: đọc báo cáo tập luyện (QĐ-54) và nhờ trợ lý gym ghi (QĐ-65).
 
 Dữ liệu từ `integrations.gym.client.fetch_summary` (hình dạng theo `getIntegrationSummary` của app gym):
 `workouts[].exercises[] = {name, sets_done, top_set: {weight_kg, reps}, volume_kg}`, `progress[] = {name, first,
@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.ai import actions as act
 from app.ai.schemas import ToolContext, ToolOutput, ToolSpec
+from app.core.models import User
 from app.integrations.gym import client
 from app.modules.gym import service
 
@@ -101,9 +102,46 @@ def _nutrition(raw: dict) -> dict:
     return {"ghi_chu": NUTRITION_NOTE, "muc_tieu": targets, "ngay": days}
 
 
+class AskGymInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    yeu_cau: str = Field(
+        description=(
+            "Câu nhờ gửi cho trợ lý gym, tiếng Việt, giữ đủ số liệu người dùng nói (bài, kg, số lần, ngày). "
+            "Ví dụ: bench 60 ký 3 hiệp 8 cái; hôm nay bỏ Bench, thay bằng đẩy ngực máy; cân nặng sáng nay 72,5"
+        )
+    )
+    ngay: date | None = Field(
+        description="Ngày áp dụng YYYY-MM-DD nếu người dùng nói ngày khác hôm nay; null là hôm nay"
+    )
+
+
+def _gym_username(ctx: ToolContext) -> str | None:
+    """Tài khoản gym liên kết (QĐ-64); chưa liên kết thì client dùng GYM_USERNAME của máy chủ (tài khoản chủ)."""
+    if ctx.session is None:
+        return None
+    user = ctx.session.get(User, ctx.user.user_id)
+    return user.gym_username if user is not None else None
+
+
+def run_ask_gym(ctx: ToolContext, data: AskGymInput) -> ToolOutput:
+    out = client.ask_coach(data.yeu_cau, _gym_username(ctx), data.ngay)
+    return ToolOutput(
+        result={
+            "tro_ly_gym_tra_loi": out.get("reply"),
+            "da_lam": out.get("actions") or [],
+            "ngay": out.get("date"),
+            "ghi_chu": (
+                "Trợ lý gym đã xử lý trong app gym. Báo lại ngắn gọn đã ghi hoặc đã sửa gì theo da_lam; da_lam rỗng "
+                "nghĩa là chưa ghi gì, khi đó nói lại câu trả lời của trợ lý gym."
+            ),
+        },
+        actions=[act.open_link("Mở app gym", service.APP_URL, "web")],
+    )
+
+
 def run_gym_report(ctx: ToolContext, data: GymReportInput) -> ToolOutput:
     raw = client.fetch_summary(
-        data.from_date, data.to_date
+        data.from_date, data.to_date, _gym_username(ctx)
     )  # lỗi có code: GYM_NOT_CONNECTED, GYM_UNAVAILABLE
     s = service.summarize(raw)
     result = {
@@ -118,7 +156,7 @@ def run_gym_report(ctx: ToolContext, data: GymReportInput) -> ToolOutput:
         "dinh_duong": _nutrition(raw),
         "hom_nay": s["today"],
         "ngay_mai": s["tomorrow"],
-        "ghi_chu": "Chỉ đọc. Người dùng muốn sửa lịch tập, bữa ăn thì bảo mở app gym (nút bên dưới).",
+        "ghi_chu": "Muốn ghi hoặc sửa bên gym thì dùng nho_tro_ly_gym.",
     }
     return ToolOutput(result=result, actions=[act.open_link("Mở app gym", service.APP_URL, "web")])
 
@@ -130,11 +168,23 @@ TOOLS = [
         description=(
             "Báo cáo tập luyện từ app gym, chỉ đọc: số buổi đã tập so với lịch, từng buổi (bài, top set, khối "
             "lượng), bài tăng tạ đầu và cuối khoảng, cân nặng, kcal và đạm theo ngày so mục tiêu (theo bữa đã "
-            "tick), buổi hôm nay và mai. Hỏi về tập, ăn, cân nặng thì dùng công cụ này, không đoán. Không sửa "
-            "được dữ liệu gym."
+            "tick), buổi hôm nay và mai. Hỏi về tập, ăn, cân nặng thì dùng công cụ này, không đoán. Muốn ghi, sửa "
+            "thì dùng nho_tro_ly_gym."
         ),
         input_model=GymReportInput,
         run=run_gym_report,
+        phase=4,
+    ),
+    ToolSpec(
+        name="nho_tro_ly_gym",
+        label="Đang nhờ trợ lý gym",
+        description=(
+            "Ghi hoặc sửa bên app gym bằng trợ lý gym: ghi hiệp đã tập (bài, kg, số lần), cân nặng, vòng eo, bữa đã "
+            "ăn, nước, creatine; đổi buổi tập hôm nay hoặc ngày khác (bỏ, thay, thêm bài lấy từ thư viện bài tập), "
+            "sửa lịch tập mẫu, hỏi gợi ý tạ. Chỉ gọi khi chính người dùng nhờ ghi hoặc sửa việc tập, ăn uống."
+        ),
+        input_model=AskGymInput,
+        run=run_ask_gym,
         phase=4,
     ),
 ]
