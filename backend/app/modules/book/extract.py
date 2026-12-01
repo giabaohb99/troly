@@ -377,3 +377,11 @@ def range_outline(doc, start: int, end: int) -> list[dict]:
         for o in out:
             o["level"] -= base
     return out[:500]
+
+
+_PARA_RE = re.compile(r'<(h2|h3|p) data-i="(\d+)" data-page="(\d+)">(.*?)</\1>', re.S)
+
+
+def section_paragraphs(section_html: str) -> list[tuple[str, int, int, str]]:
+    """Đoạn của một phần HTML do `build` dựng: [(thẻ, data-i, data-page, chữ)]."""
+    return [(m[1], int(m[2]), int(m[3]), html.unescape(m[4])) for m in _PARA_RE.finditer(section_html)]

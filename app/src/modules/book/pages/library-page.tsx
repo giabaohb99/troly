@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react'
+import { useDeferredValue, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { BookOpen, Library, Loader2, MoreVertical, Plus, Search, Sparkles, Upload, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
-import { deleteBook, listBooks, retryBook, updateBook, uploadBook, type BookPatch } from '@/modules/book/api/book-api'
+import { deleteBook, listBooks, retryBook, searchLibrary, updateBook, uploadBook, type BookPatch } from '@/modules/book/api/book-api'
+import { Snippet } from '@/modules/book/components/search-panels'
 import type { Author, Book, LibraryEntry, SeriesEntry } from '@/modules/book/types/book'
 import { EmptyState } from '@/shared/components/empty-state'
 import { PageHeader } from '@/shared/components/page-header'
@@ -37,6 +38,9 @@ export function LibraryPage() {
     refetchInterval: (state) =>
       state.state.data?.entries.some((e) => (e.type === 'book' ? e.book.status : e.series.status) === 'processing') ? 5000 : false,
   })
+  // Tìm cả trong nội dung sách (QĐ-67), chờ gõ xong một nhịp.
+  const contentQ = useDeferredValue(q.trim())
+  const content = useQuery({ queryKey: ['book', 'library-search', contentQ], queryFn: () => searchLibrary(contentQ), enabled: contentQ.length >= 2, staleTime: 60_000 })
   const invalidate = () => void qc.invalidateQueries({ queryKey: queryKeys.book.all })
   const upload = useMutation({
     mutationFn: uploadBook,
@@ -88,7 +92,7 @@ export function LibraryPage() {
       />
       <div className="relative">
         <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input className="pl-9" placeholder="Tìm tên sách, tác giả" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Input className="pl-9" placeholder="Tìm tên sách, tác giả, chữ trong sách" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       {author && (
         <div className="flex items-center gap-2 text-sm">
@@ -111,7 +115,7 @@ export function LibraryPage() {
           <Loader2 className="size-6 animate-spin" />
         </div>
       )}
-      {data && entries.length === 0 && (
+      {data && entries.length === 0 && !content.data?.length && (
         <EmptyState icon={BookOpen} text={q || genre || author ? 'Không có sách khớp.' : 'Kho sách đang trống. Tải tệp PDF lên, hoặc nhờ trợ lý tìm sách hết bản quyền.'}>
           {!q && !genre && !author && (
             <Button variant="outline" onClick={() => fileRef.current?.click()}>
@@ -125,6 +129,26 @@ export function LibraryPage() {
           <EntryCard key={entryKey(e)} entry={e} onAuthor={pickAuthor} onEdit={setEditing} onSeries={setOpenSeries} onRetry={(id) => retry.mutate(id)} />
         ))}
       </ul>
+      {contentQ.length >= 2 && content.data && content.data.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h2 className="text-sm font-semibold">Trong nội dung sách</h2>
+          <ul className="flex flex-col gap-2">
+            {content.data.map((b) => (
+              <li key={b.book_id} className="rounded-2xl border bg-card p-3">
+                <p className="text-sm font-medium">
+                  {b.title} <span className="font-normal text-muted-foreground">· {b.count} chỗ</span>
+                </p>
+                {b.hits.map((h) => (
+                  <Link key={h.paragraph} to={`/sach/${b.book_id}?phan=${h.section}&doan=${h.paragraph}`} className="mt-1 block rounded-md px-1 py-1 text-sm hover:bg-secondary">
+                    <span className="text-xs text-muted-foreground">Trang {h.page}: </span>
+                    <Snippet text={h.snippet} />
+                  </Link>
+                ))}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {openSeries && <SeriesDialog series={openSeries} onClose={() => setOpenSeries(null)} onAuthor={pickAuthor} />}
       {editing && (
         <EditDialog

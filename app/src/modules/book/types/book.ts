@@ -116,3 +116,33 @@ export interface AnnotationInput extends Partial<Anchor> {
   quote?: string | null
   note?: string | null
 }
+
+// Tìm trong sách và tra từ (QĐ-67). Đoạn trích đánh dấu chữ khớp bằng **...**.
+export interface SearchHit {
+  book_id: number
+  volume_no: number | null
+  section: number
+  section_title: string
+  paragraph: number
+  page: number
+  snippet: string
+  definition: boolean
+  first?: boolean
+}
+
+export interface LibraryHit {
+  book_id: number
+  title: string
+  volume_no: number | null
+  count: number
+  hits: { section: number; paragraph: number; page: number; snippet: string }[]
+}
+
+export interface LookupResult {
+  term: string
+  occurrences: SearchHit[]
+  explanation: string | null
+  enough: boolean
+  sources: { section?: string; title?: string; url?: string }[]
+  cached: boolean
+}

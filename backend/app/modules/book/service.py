@@ -28,6 +28,7 @@ from app.modules.book.models import (
     BookAuthor,
     BookAuthorLink,
     BookPage,
+    BookPara,
     BookProgress,
     BookScan,
     BookSection,
@@ -896,6 +897,7 @@ def process_book(session: Session, book_id: int, next_page: int | None = None) -
     built = extract.build([s.data for s in scans], outline)
     session.execute(delete(BookPage).where(BookPage.book_id == b.id))
     session.execute(delete(BookSection).where(BookSection.book_id == b.id))
+    session.execute(delete(BookPara).where(BookPara.book_id == b.id))
     filled = 0
     for no, content in enumerate(built.pages, start=1):
         if content.strip():
@@ -915,6 +917,8 @@ def process_book(session: Session, book_id: int, next_page: int | None = None) -
                 html=s.html,
             )
         )
+        for kind, i, page, body in extract.section_paragraphs(s.html):
+            session.add(BookPara(book_id=b.id, i=i, section_seq=s.seq, page=page, kind=kind, text=body))
     session.execute(delete(BookScan).where(BookScan.book_id == b.id))
     b.page_count, b.text_pages, b.ocr_pages, b.outline = (
         built.page_count,

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Bookmark, Download, Highlighter, StickyNote, Trash2 } from 'lucide-react'
+import { Bookmark, BookSearch, Download, Highlighter, StickyNote, Trash2 } from 'lucide-react'
 import type { Annotation, AnnotationKind, BookDetail, HighlightColor } from '@/modules/book/types/book'
 import { FONT_SIZES, HIGHLIGHT_COLORS, READER_THEMES, type ReaderPrefs } from '@/modules/book/utils/reader'
 import { Button } from '@/shared/ui/button'
@@ -28,19 +28,34 @@ export function ColorDots({ value, onPick }: { value?: HighlightColor | null; on
 }
 
 // Thanh hiện khi đang chọn chữ: tô màu, tô kèm ghi chú.
-export function SelectionBar({ onHighlight, onNote, onCancel }: { onHighlight: (c: HighlightColor) => void; onNote: () => void; onCancel: () => void }) {
+export function SelectionBar({
+  onHighlight,
+  onNote,
+  onLookup,
+  onCancel,
+}: {
+  onHighlight: (c: HighlightColor) => void
+  onNote: () => void
+  onLookup: () => void
+  onCancel: () => void
+}) {
   return (
     <div
-      className="fixed inset-x-0 bottom-0 z-50 flex items-center justify-center gap-3 border-t bg-background/95 px-3 pt-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] text-foreground shadow-lg backdrop-blur"
+      className="fixed inset-x-0 bottom-0 z-50 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 border-t bg-background/95 px-3 pt-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] text-foreground shadow-lg backdrop-blur"
       onMouseDown={(e) => e.preventDefault()}
     >
       <ColorDots onPick={onHighlight} />
-      <Button size="sm" variant="secondary" onClick={onNote}>
-        <StickyNote /> Ghi chú
-      </Button>
-      <Button size="sm" variant="ghost" onClick={onCancel}>
-        Bỏ
-      </Button>
+      <div className="flex gap-1">
+        <Button size="sm" variant="default" onClick={onLookup}>
+          <BookSearch /> Tra
+        </Button>
+        <Button size="sm" variant="secondary" onClick={onNote}>
+          <StickyNote /> Ghi chú
+        </Button>
+        <Button size="sm" variant="ghost" onClick={onCancel}>
+          Bỏ
+        </Button>
+      </div>
     </div>
   )
 }

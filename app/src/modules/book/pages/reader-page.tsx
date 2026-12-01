@@ -1,13 +1,14 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, ListTree, Loader2, NotebookPen, StickyNote, Type } from 'lucide-react'
+import { ArrowLeft, Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, ListTree, Loader2, NotebookPen, Search, StickyNote, Type } from 'lucide-react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { getErrorMessage } from '@/core/api/api-error'
 import { Files } from '@/core/native/files'
 import { addAnnotation, deleteAnnotation, getBook, getDownload, getSection, listAnnotations, retryBook, saveProgress, updateAnnotation } from '@/modules/book/api/book-api'
 import { AnnotationDialog, type Draft, NotesPanel, SelectionBar, SettingsDialog, TocDialog } from '@/modules/book/components/reader-panels'
-import type { Anchor, Annotation, AnnotationInput, HighlightColor } from '@/modules/book/types/book'
+import { LookupPanel, SearchPanel } from '@/modules/book/components/search-panels'
+import type { Anchor, Annotation, AnnotationInput, HighlightColor, SearchHit } from '@/modules/book/types/book'
 import {
   type Block,
   colorCss,
@@ -91,13 +92,22 @@ function Reader({ bookId }: { bookId: number }) {
   const [prefs, setPrefs] = useState<ReaderPrefs>(loadReaderPrefs)
   const [selection, setSelection] = useState<{ anchor: Anchor; quote: string } | null>(null)
   const [draft, setDraft] = useState<Pending | null>(null)
-  const [panel, setPanel] = useState<'notes' | 'toc' | 'settings' | null>(null)
+  const [panel, setPanel] = useState<'notes' | 'toc' | 'settings' | 'search' | null>(null)
+  const [lookup, setLookup] = useState<{ term: string; anchor: Anchor } | null>(null)
   const [position, setPosition] = useState<Position | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
 
   // Mở sách: về phần, đoạn đang đọc (máy chủ hoặc máy, lấy bản mới hơn); ?phan=&doan= từ trợ lý hoặc ghi chú.
   useEffect(() => {
     if (!book || book.status !== 'ready' || seq !== null || !book.sections.length) return
+    // ?phan=&doan= từ kết quả tìm, tra (QĐ-67); ?trang= từ trợ lý.
+    const askedSection = Number(params.get('phan'))
+    const askedParagraph = Number(params.get('doan'))
+    if (askedSection && book.sections.some((s) => s.seq === askedSection)) {
+      target.current = { paragraph: askedParagraph || book.sections.find((s) => s.seq === askedSection)!.p_from }
+      setSeq(askedSection)
+      return
+    }
     const askedPage = Number(params.get('trang'))
     const fromPage = askedPage ? book.sections.find((s) => s.page_from <= askedPage && askedPage <= s.page_to) : undefined
     const pos = pickPosition(book.progress, loadLocalPosition(book.id))
@@ -266,6 +276,13 @@ function Reader({ bookId }: { bookId: number }) {
     setSeq(s)
   }
 
+  // Kết quả tìm, tra: cùng sách thì cuộn tới đoạn đó; tập khác trong bộ thì mở tập đó đúng đoạn.
+  const jumpToHit = (h: SearchHit) => {
+    setLookup(null)
+    if (h.book_id === bookId) goSection(h.section, h.paragraph)
+    else navigate(`/sach/${h.book_id}?phan=${h.section}&doan=${h.paragraph}`)
+  }
+
   const download = async () => {
     try {
       const { url, name } = await getDownload(bookId)
@@ -324,6 +341,9 @@ function Reader({ bookId }: { bookId: number }) {
             >
               {currentBookmark ? <BookmarkCheck className="text-red-500" /> : <Bookmark />}
             </Button>
+            <Button size="icon" variant="ghost" aria-label="Tìm trong sách" onClick={() => setPanel('search')}>
+              <Search />
+            </Button>
             <Button size="icon" variant="ghost" aria-label="Mục lục" onClick={() => setPanel('toc')}>
               <ListTree />
             </Button>
@@ -379,6 +399,10 @@ function Reader({ bookId }: { bookId: number }) {
             setDraft({ kind: 'highlight', page: selection.anchor.page, quote: selection.quote, note: '', color: 'yellow', anchor: selection.anchor })
             clearSelection()
           }}
+          onLookup={() => {
+            setLookup({ term: selection.quote.slice(0, 120), anchor: selection.anchor })
+            clearSelection()
+          }}
           onCancel={clearSelection}
         />
       )}
@@ -427,6 +451,29 @@ function Reader({ bookId }: { bookId: number }) {
             navigate(`/sach/${id}`, { replace: true })
           }}
           onDownload={() => void download()}
+        />
+      )}
+      {panel === 'search' && book && (
+        <SearchPanel bookId={bookId} isSeries={Boolean(book.series)} initial="" onClose={() => setPanel(null)} onJump={jumpToHit} />
+      )}
+      {lookup && (
+        <LookupPanel
+          bookId={bookId}
+          term={lookup.term}
+          paragraph={lookup.anchor.start_p}
+          onClose={() => setLookup(null)}
+          onJump={jumpToHit}
+          onSaveNote={(note) =>
+            addMutation.mutate({
+              kind: 'note',
+              section: lookup.anchor.section,
+              start_p: lookup.anchor.start_p,
+              end_p: lookup.anchor.start_p,
+              page: lookup.anchor.page,
+              quote: lookup.term,
+              note: `${lookup.term}: ${note}`,
+            })
+          }
         />
       )}
       <SettingsDialog open={panel === 'settings'} onClose={() => setPanel(null)} prefs={prefs} onChange={updatePrefs} />

@@ -190,3 +190,39 @@ class BookScan(Base):
     )
     page_no: Mapped[int] = mapped_column(Integer, primary_key=True)
     data: Mapped[dict] = mapped_column(JSONB)
+
+
+class BookPara(Base):
+    """Một đoạn (hoặc tiêu đề) của sách, cùng số `data-i` với HTML: tìm chữ trong sách và nhảy tới đúng đoạn."""
+
+    __tablename__ = "tab_book_para"
+    __table_args__ = (Index("ix_tab_book_para_search", "search_vector", postgresql_using="gin"),)
+
+    book_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("tab_book.id", ondelete="CASCADE"), primary_key=True
+    )
+    i: Mapped[int] = mapped_column(Integer, primary_key=True)
+    section_seq: Mapped[int] = mapped_column(Integer)
+    page: Mapped[int] = mapped_column(Integer)
+    kind: Mapped[str] = mapped_column(Text)
+    text: Mapped[str] = mapped_column(Text)
+    search_vector: Mapped[str | None] = mapped_column(
+        TSVECTOR, Computed("to_tsvector('troly_vn', text)", persisted=True)
+    )
+
+
+class BookLookup(Base):
+    """Giải thích một cụm từ theo sách (hoặc theo web) đã tra: dùng lại cho mọi người, khỏi gọi AI lần nữa."""
+
+    __tablename__ = "tab_book_lookup"
+    __table_args__ = (CheckConstraint("mode IN ('book', 'web')", name="mode"),)
+
+    book_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("tab_book.id", ondelete="CASCADE"), primary_key=True
+    )
+    term_key: Mapped[str] = mapped_column(Text, primary_key=True)
+    mode: Mapped[str] = mapped_column(Text, primary_key=True)
+    term: Mapped[str] = mapped_column(Text)
+    answer: Mapped[str] = mapped_column(Text)
+    sources: Mapped[list | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text("now()"))

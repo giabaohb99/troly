@@ -10,7 +10,7 @@ from app.core.auth import get_current_user
 from app.core.context import UserContext
 from app.core.db import get_session
 from app.core.errors import ok
-from app.modules.book import service
+from app.modules.book import search, service
 
 router = APIRouter(prefix="/books", tags=["book"])
 
@@ -54,6 +54,12 @@ class AnnotationIn(BaseModel):
     note: str | None = Field(default=None, max_length=5000)
 
 
+class LookupIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    term: str = Field(min_length=1, max_length=200)
+    paragraph: int | None = Field(default=None, ge=0)
+
+
 class AnnotationPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
     color: Color | None = None
@@ -69,6 +75,16 @@ def get_books(
     session: Session = Depends(get_session),
 ) -> dict:
     return ok(service.list_books(session, user, q, genre, author_id))
+
+
+@router.get("/search")
+def get_library_search(
+    q: str = Query(min_length=1, max_length=200),
+    user: UserContext = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> dict:
+    """Tìm trong nội dung mọi sách (QĐ-67)."""
+    return ok({"items": search.search_library(session, q)})
 
 
 @router.get("/authors")
@@ -101,6 +117,37 @@ def get_section(
     session: Session = Depends(get_session),
 ) -> dict:
     return ok(service.get_section(session, book_id, seq))
+
+
+@router.get("/{book_id}/search")
+def get_book_search(
+    book_id: int,
+    q: str = Query(min_length=1, max_length=200),
+    series: bool = False,
+    user: UserContext = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> dict:
+    return ok(search.search_book(session, book_id, q, whole_series=series))
+
+
+@router.post("/{book_id}/lookup")
+def post_lookup(
+    book_id: int,
+    body: LookupIn,
+    user: UserContext = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> dict:
+    return ok(search.lookup(session, user, book_id, body.term, body.paragraph))
+
+
+@router.post("/{book_id}/lookup/web")
+def post_lookup_web(
+    book_id: int,
+    body: LookupIn,
+    user: UserContext = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> dict:
+    return ok(search.lookup_web(session, user, book_id, body.term))
 
 
 @router.patch("/{book_id}")

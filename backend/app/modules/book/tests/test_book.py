@@ -251,7 +251,7 @@ def test_tools_list_read_notes_summary_and_add_from_chat(db, user, s3, fake_ai):
     found = tools.run_read_book(
         ctx, tools.ReadBookInput(book_id=b.id, query="lạm phát", page_from=None, page_to=None)
     )
-    assert found.result["ket_qua"][0]["page"] == 3
+    assert found.result["ket_qua"][0]["trang"] == 3
 
     service.add_annotation(
         db, user.user_id, b.id, {"kind": "note", "section": 1, "start_p": 0, "note": "Nhớ"}

@@ -1,5 +1,5 @@
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut, toQuery } from '@/core/api/http-client'
-import type { Annotation, AnnotationInput, Author, BookDetail, BookList, BookProgress, Section } from '@/modules/book/types/book'
+import type { Annotation, AnnotationInput, Author, BookDetail, BookList, BookProgress, LibraryHit, LookupResult, SearchHit, Section } from '@/modules/book/types/book'
 import { uploadFile } from '@/shared/api/upload-api'
 
 // Kho sách chung (QĐ-65): /books.
@@ -18,6 +18,14 @@ export interface BookPatch {
   series_title?: string
   approve_genre?: boolean
 }
+// Tìm trong sách, tra từ (QĐ-67).
+export const searchBook = (id: number, q: string, series: boolean) =>
+  apiGet<{ q: string; total: number; hits: SearchHit[] }>(`/books/${id}/search${toQuery({ q, series: series || undefined })}`)
+export const searchLibrary = (q: string) => apiGet<{ items: LibraryHit[] }>(`/books/search${toQuery({ q })}`).then((r) => r.items)
+export const lookupTerm = (id: number, term: string, paragraph: number | null) => apiPost<LookupResult>(`/books/${id}/lookup`, { term, paragraph })
+export const lookupWeb = (id: number, term: string) =>
+  apiPost<{ term: string; explanation: string; sources: { title: string; url: string }[]; cached: boolean }>(`/books/${id}/lookup/web`, { term })
+
 export const updateBook = (id: number, body: BookPatch) => apiPatch<BookDetail>(`/books/${id}`, body)
 export const deleteBook = (id: number) => apiDelete<{ deleted: number }>(`/books/${id}`)
 export const retryBook = (id: number) => apiPost<BookDetail>(`/books/${id}/retry`)
