@@ -7,8 +7,9 @@ Create Date: 2026-12-01 18:00
 """
 
 import sqlalchemy as sa
-from alembic import op
 from sqlalchemy.dialects import postgresql
+
+from alembic import op
 
 revision = "0027_book"
 down_revision = "0026_gym_username"

@@ -6,8 +6,9 @@ Create Date: 2026-11-25 23:30
 """
 
 import sqlalchemy as sa
-from alembic import op
 from sqlalchemy.dialects import postgresql
+
+from alembic import op
 
 revision = "0023_claude_job_files"
 down_revision = "0022_claude_job"

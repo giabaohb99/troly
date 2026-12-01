@@ -6,6 +6,7 @@ Create Date: 2026-12-01 16:00
 """
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "0026_gym_username"
