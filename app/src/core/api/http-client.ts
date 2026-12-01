@@ -112,43 +112,6 @@ async function request<T>(method: string, path: string, body?: unknown, options:
   return json.data
 }
 
-// Tải nội dung nhị phân (sách PDF, QĐ-65) có mã truy cập, làm mới mã một lần khi hết hạn; báo tiến độ nếu biết cỡ.
-export async function apiGetBytes(path: string, onProgress?: (loaded: number, total: number) => void, signal?: AbortSignal): Promise<ArrayBuffer> {
-  const send = async (token: string | null) => {
-    try {
-      return await fetch(`${apiBase}${path}`, { signal, headers: buildHeaders(token) })
-    } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') throw error
-      throw new ApiError(0, NETWORK_ERROR_MESSAGE, 'NETWORK')
-    }
-  }
-  let res = await send(await ensureAccessToken())
-  if (res.status === 401) {
-    const token = await ensureAccessToken(true)
-    if (token) res = await send(token)
-  }
-  if (!res.ok) throw await toApiError(res, path)
-  const total = Number(res.headers.get('Content-Length') ?? 0)
-  if (!res.body || !onProgress) return res.arrayBuffer()
-  const reader = res.body.getReader()
-  const parts: Uint8Array[] = []
-  let loaded = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    parts.push(value)
-    loaded += value.length
-    onProgress(loaded, total)
-  }
-  const out = new Uint8Array(loaded)
-  let at = 0
-  for (const part of parts) {
-    out.set(part, at)
-    at += part.length
-  }
-  return out.buffer
-}
-
 export const apiGet = <T>(path: string, options?: RequestOptions) => request<T>('GET', path, undefined, options)
 export const apiPost = <T>(path: string, body: unknown = {}, options?: RequestOptions) => request<T>('POST', path, body, options)
 export const apiPut = <T>(path: string, body: unknown) => request<T>('PUT', path, body)

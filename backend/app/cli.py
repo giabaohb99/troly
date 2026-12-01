@@ -307,6 +307,53 @@ def cmd_reparse_inbox(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_import_books(args: argparse.Namespace) -> int:
+    """Nạp mọi tệp PDF trong một thư mục vào kho sách chung (QĐ-65): tệp lên R2 nguyên vẹn, rồi cùng luồng như
+    người dùng tải lên. Chạy lại không tạo trùng (so mã băm SHA-256)."""
+    import hashlib
+
+    from sqlalchemy import select
+
+    from app.core.models import User
+    from app.modules.book import service as book_service
+    from app.modules.file import service as file_service
+
+    folder = pathlib.Path(args.folder)
+    files = sorted(p for p in folder.iterdir() if p.suffix.lower() == ".pdf")
+    if not files:
+        print(f"Không thấy tệp PDF trong {folder}.")
+        return 1
+    with SessionLocal() as session:
+        stmt = select(User).where(User.role == "owner")
+        if args.username:
+            stmt = select(User).where(User.username == args.username)
+        user = session.scalar(stmt.order_by(User.id).limit(1))
+        if user is None:
+            print("Không thấy tài khoản người tải lên.")
+            return 1
+        added = skipped = 0
+        for path in files:
+            data = path.read_bytes()
+            existing = book_service.find_by_sha(session, hashlib.sha256(data).hexdigest())
+            if existing:
+                print(f"Bỏ qua (đã có, sách #{existing}): {path.name}")
+                skipped += 1
+                continue
+            if len(data) > file_service.BOOK_MAX_BYTES:
+                print(f"Bỏ qua (quá 100 MB): {path.name}")
+                skipped += 1
+                continue
+            stored = file_service.store_generated_file(
+                session, user.id, data, "application/pdf", path.name, "book"
+            )
+            book = book_service.create_book(session, user.id, file_id=stored["id"], source="import")
+            session.commit()
+            print(f"Đã thêm sách #{book.id}: {path.name}")
+            added += 1
+    print(f"Xong: thêm {added}, bỏ qua {skipped}. Worker đọc chữ và điền thông tin trong nền.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     import_all_models()
     parser = argparse.ArgumentParser(prog="python -m app.cli")
@@ -343,6 +390,11 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--since", help="Ngày hoặc giờ ISO, ví dụ 2026-11-18 hoặc 2026-11-18T08:00:00+07:00")
         p.add_argument("--days", type=int, help="Hoặc số ngày gần đây")
         p.set_defaults(func=cmd_reparse_inbox)
+
+    p = sub.add_parser("import-books", help="Nạp các tệp PDF trong một thư mục vào kho sách chung")
+    p.add_argument("folder")
+    p.add_argument("--username", help="Tên đăng nhập người tải lên; bỏ trống là tài khoản chủ")
+    p.set_defaults(func=cmd_import_books)
 
     args = parser.parse_args(argv)
     return args.func(args)

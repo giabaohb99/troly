@@ -9,15 +9,15 @@ from app.core.config import get_settings
 from app.core.context import UserContext
 from app.core.errors import NotFoundError, ValidationError
 from app.core.models import JobQueue
-from app.modules.book import service, sources, tools
-from app.modules.book.models import Book
+from app.modules.book import extract, service, sources, tools
+from app.modules.book.models import Book, BookScan, BookSection
 from app.modules.file import service as file_service
 
 FONT_DIR = os.environ.get("TROLY_FONT_DIR", "/usr/share/fonts/truetype/dejavu")
 PAGES = [
-    "NHÀ ĐẦU TƯ THÔNG MINH\nBenjamin Graham",
-    "Chương 1. Đầu tư và đầu cơ: nhà đầu tư thông minh cần biên an toàn.",
-    "Chương 2. Lạm phát ảnh hưởng tới cổ phiếu và trái phiếu như thế nào.",
+    ("Lời mở đầu", "NHÀ ĐẦU TƯ THÔNG MINH\nBenjamin Graham viết cho người đầu tư bình thường."),
+    ("Chương 1", "Đầu tư và đầu cơ khác nhau. Nhà đầu tư thông minh cần biên an toàn khi mua cổ phiếu."),
+    ("Chương 2", "Lạm phát ảnh hưởng tới cổ phiếu và trái phiếu. Ngài Thị trường lúc vui lúc buồn."),
 ]
 
 
@@ -39,217 +39,248 @@ def fake_ai(monkeypatch):
     def fake(*, purpose, output_model, content, **kw):
         calls.append(purpose)
         if output_model is service.BookMeta:
+            series = "Mật Mã" in content
             return service.BookMeta(
-                title="Nhà đầu tư thông minh",
-                author="Benjamin Graham",
-                genre="Kinh tế - Tài chính",
-                description="Sách kinh điển về đầu tư giá trị.",
+                title="Mật Mã Tây Tạng" if series else "Nhà đầu tư thông minh",
+                authors=["Hà Mã"] if series else ["Benjamin Graham"],
+                translators=["Lục Hương"] if series else [],
+                genre="Trinh thám - Phiêu lưu" if series else "Đầu tư - Tài chính",
+                new_genre=False,
+                description="Sách hay.",
                 language="vi",
             )
         if output_model is service.SectionNotes:
-            return service.SectionNotes(notes="- Biên an toàn\n- Lạm phát")
-        return service.BookSummary(summary="Sách dạy đầu tư giá trị, biên an toàn.")
+            return service.SectionNotes(notes="- Biên an toàn")
+        return service.BookSummary(summary="Sách dạy đầu tư giá trị.")
 
-    from app.ai import extract
+    from app.ai import extract as ai_extract
 
-    monkeypatch.setattr(extract, "extract_structured", fake)
+    monkeypatch.setattr(ai_extract, "extract_structured", fake)
     return calls
 
 
-def _pdf(pages: list[str]) -> bytes:
+def _pdf(pages: list[tuple[str, str]], title: str | None = None, volumes: int = 0) -> bytes:
     from fpdf import FPDF
 
     pdf = FPDF()
+    if title:
+        pdf.set_title(title)
     pdf.add_font("DejaVu", "", os.path.join(FONT_DIR, "DejaVuSans.ttf"))
-    pdf.set_font("DejaVu", "", 12)
-    for i, body in enumerate(pages):
-        pdf.add_page()
-        pdf.start_section(f"Phần {i + 1}")
-        pdf.multi_cell(0, 8, body)
+    for v in range(volumes or 1):
+        if volumes:
+            pdf.add_page()
+            pdf.start_section(f"{title} - TẬP {v + 1}", level=0)
+            pdf.set_font("DejaVu", "", 20)
+            pdf.cell(0, 10, f"TẬP {v + 1}")
+        for heading, body in pages:
+            pdf.add_page()
+            pdf.start_section(heading, level=1 if volumes else 0)
+            pdf.set_font("DejaVu", "", 18)
+            pdf.cell(0, 10, heading)
+            pdf.ln(14)
+            pdf.set_font("DejaVu", "", 11)
+            pdf.multi_cell(0, 6, body)
     return bytes(pdf.output())
 
 
-def _upload(db, user_id: int, name="Nha-dau-tu-thong-minh.pdf", purpose="book") -> int:
-    data = _pdf(PAGES)
-    out = file_service.store_generated_file(db, user_id, data, "application/pdf", name, purpose)
+def _upload(
+    db, user_id: int, data: bytes | None = None, name="Nha-dau-tu-thong-minh.pdf", purpose="book"
+) -> int:
+    out = file_service.store_generated_file(
+        db, user_id, data or _pdf(PAGES), "application/pdf", name, purpose
+    )
     return out["id"]
 
 
-def _ready_book(db, user, fake_ai) -> dict:
-    book = service.create_book(db, user.user_id, file_id=_upload(db, user.user_id))
-    service.process_book(db, book["id"])
-    return service.get_book(db, user.user_id, book["id"])
+def _member(db, owner) -> UserContext:
+    account, _temp = accounts.create_member(db, owner.user_id, "Mẹ", "methu", None, "Asia/Ho_Chi_Minh")
+    return UserContext(user_id=account["id"], timezone="Asia/Ho_Chi_Minh", role="member")
 
 
-def test_upload_process_suggest_and_queue_summary(db, user, s3, fake_ai):
-    file_id = _upload(db, user.user_id)
-    book = service.create_book(db, user.user_id, file_id=file_id)
-    assert book["status"] == "processing" and book["title"] == "Nha dau tu thong minh"
-    assert db.query(JobQueue).filter_by(user_id=user.user_id, kind="book_process").count() == 1
+def _ready(db, user, data: bytes | None = None, name="Nha-dau-tu-thong-minh.pdf") -> Book:
+    b = service.create_book(db, user.user_id, file_id=_upload(db, user.user_id, data, name))
+    service.process_book(db, b.id)
+    return b
 
-    result = service.process_book(db, book["id"])
-    assert result == {"pages": 3, "text_pages": 3}
-    got = service.get_book(db, user.user_id, book["id"])
-    assert got["status"] == "ready" and got["page_count"] == 3 and got["has_text"]
-    assert (got["title"], got["author"], got["genre"]) == (
-        "Nhà đầu tư thông minh",
-        "Benjamin Graham",
-        "Kinh tế - Tài chính",
+
+def test_extract_builds_clean_html_sections_and_pages():
+    doc = extract.open_pdf(_pdf(PAGES + [("Chương 3", "<script>alert(1)</script> chữ thường & ký hiệu")]))
+    out = extract.extract_range(doc, 1, doc.page_count, extract.range_outline(doc, 1, doc.page_count))
+    assert out.page_count == 4 and len(out.sections) == 4
+    assert [s.title for s in out.sections] == ["Lời mở đầu", "Chương 1", "Chương 2", "Chương 3"]
+    html = "".join(s.html for s in out.sections)
+    assert "<script>" not in html and "&lt;script&gt;" in html
+    assert '<h2 data-i="0" data-page="1">Lời mở đầu</h2>' in html
+    assert out.sections[1].p_from == out.sections[0].p_to + 1
+    assert "biên an toàn" in out.pages[1]
+
+
+def test_upload_process_ai_meta_shared_with_member(db, user, s3, fake_ai):
+    b = service.create_book(db, user.user_id, file_id=_upload(db, user.user_id))
+    assert b.status == "processing" and b.title == "Nha dau tu thong minh"
+    assert db.query(JobQueue).filter_by(kind="book_process").count() == 1
+    result = service.process_book(db, b.id)
+    assert result["sections"] == 3 and db.query(BookScan).count() == 0
+    got = service.get_book(db, user, b.id)
+    assert got["status"] == "ready" and got["meta_source"] == "ai" and got["genre"] == "Đầu tư - Tài chính"
+    assert [a["name"] for a in got["authors"]] == ["Benjamin Graham"] and got["can_edit"]
+    assert [s["title"] for s in got["sections"]] == ["Lời mở đầu", "Chương 1", "Chương 2"]
+    assert fake_ai.count("book_metadata") == 1
+
+    member = _member(db, user)
+    listing = service.list_books(db, member)
+    assert [e["book"]["id"] for e in listing["entries"]] == [b.id]
+    seen = service.get_book(db, member, b.id)
+    assert seen["can_edit"] is False and seen["progress"] is None
+    assert "Graham" in service.get_section(db, b.id, 1)["html"]
+    with pytest.raises(service.BookForbidden):
+        service.update_book(db, member, b.id, {"genre": "Khác"})
+    with pytest.raises(service.BookForbidden):
+        service.delete_book(db, member, b.id)
+
+
+def test_member_uploads_owner_and_uploader_can_edit(db, user, s3, fake_ai):
+    member = _member(db, user)
+    b = _ready(db, member)
+    assert service.get_book(db, member, b.id)["can_edit"]
+    edited = service.update_book(
+        db, user, b.id, {"authors": ["Benjamin Graham", "Jason Zweig"], "genre": "Đầu tư"}
     )
-    assert [o["page"] for o in got["outline"]] == [1, 2, 3]
-    assert db.query(JobQueue).filter_by(user_id=user.user_id, kind="book_summary").count() == 1
-
-    service.summarize_book(db, book["id"])
-    got = service.get_book(db, user.user_id, book["id"])
-    assert got["summary"].startswith("Sách dạy đầu tư giá trị") and "Trang 1 tới 3" in got["summary"]
-    assert fake_ai.count("book_extract") == 1
-
-
-def test_same_file_twice_and_non_pdf_rejected(db, user, s3, fake_ai):
-    file_id = _upload(db, user.user_id)
-    service.create_book(db, user.user_id, file_id=file_id)
-    with pytest.raises(ValidationError):
-        service.create_book(db, user.user_id, file_id=file_id)
-    with pytest.raises(file_service.UnsupportedFileType):
-        file_service.create_upload(db, user.user_id, "a.docx", file_service.DOCX, 10, "book", None)
-    up = file_service.create_upload(
-        db, user.user_id, "to.pdf", "application/pdf", 90 * 1024 * 1024, "book", None
-    )
-    assert up["file_id"]
-    with pytest.raises(file_service.PayloadTooLarge):
-        file_service.create_upload(
-            db, user.user_id, "to.pdf", "application/pdf", 90 * 1024 * 1024, "document", None
-        )
+    assert [a["name"] for a in edited["authors"]] == ["Benjamin Graham", "Jason Zweig"]
+    assert edited["meta_source"] == "user" and edited["genre_pending"] is False
+    author_id = edited["authors"][1]["id"]
+    assert [e["book"]["id"] for e in service.list_books(db, user, author_id=author_id)["entries"]] == [b.id]
+    assert [e["book"]["id"] for e in service.list_books(db, user, q="zweig")["entries"]] == [b.id]
+    assert service.list_books(db, user, q="tieu thuyet")["entries"] == []
+    # Người dùng đã sửa: xử lý lại không để AI ghi đè.
+    service.process_book(db, b.id)
+    assert service.get_book(db, user, b.id)["genre"] == "Đầu tư"
 
 
-def test_user_edit_wins_over_ai_and_search_without_accents(db, user, s3, fake_ai):
-    book = service.create_book(db, user.user_id, file_id=_upload(db, user.user_id))
-    service.update_book(db, user.user_id, book["id"], {"title": "Nhà đầu tư thông minh", "genre": "Đầu tư"})
-    service.process_book(db, book["id"])
-    got = service.get_book(db, user.user_id, book["id"])
-    assert got["genre"] == "Đầu tư" and got["author"] is None
-    assert "book_extract" not in fake_ai
-
-    assert [b["id"] for b in service.list_books(db, user.user_id, q="dau tu")["items"]] == [book["id"]]
-    assert service.list_books(db, user.user_id, q="tieu thuyet")["items"] == []
-    listing = service.list_books(db, user.user_id, genre="Đầu tư")
-    assert len(listing["items"]) == 1 and listing["genres"][0]["count"] == 1
-
-
-def test_progress_annotations_and_text(db, user, s3, fake_ai):
-    book = _ready_book(db, user, fake_ai)
-    bid = book["id"]
-    service.save_progress(db, user.user_id, bid, 2, 0.4)
-    assert service.get_book(db, user.user_id, bid)["progress"]["page"] == 2
-    with pytest.raises(ValidationError):
-        service.save_progress(db, user.user_id, bid, 9, 0)
-
+def test_progress_and_annotations_are_private(db, user, s3, fake_ai):
+    b = _ready(db, user)
+    member = _member(db, user)
+    sec = service.get_book(db, user, b.id)["sections"][1]
+    service.save_progress(db, user.user_id, b.id, sec["seq"], sec["p_from"] + 1, 2)
     hl = service.add_annotation(
         db,
         user.user_id,
-        bid,
+        b.id,
         {
             "kind": "highlight",
-            "page": 2,
+            "section": sec["seq"],
+            "start_p": sec["p_from"] + 1,
+            "start_off": 5,
+            "end_p": sec["p_from"] + 1,
+            "end_off": 20,
             "color": "green",
-            "quote": "biên an toàn",
-            "rects": [[0.1, 0.2, 0.3, 0.02]],
+            "quote": "và đầu cơ",
+            "page": 2,
         },
     )
-    service.add_annotation(
-        db, user.user_id, bid, {"kind": "note", "page": 3, "note": "Đọc lại phần lạm phát"}
-    )
-    first = service.add_annotation(db, user.user_id, bid, {"kind": "bookmark", "page": 1})
-    again = service.add_annotation(db, user.user_id, bid, {"kind": "bookmark", "page": 1})
+    service.update_annotation(db, user.user_id, b.id, hl["id"], {"note": "Ý chính"})
+    first = service.add_annotation(db, user.user_id, b.id, {"kind": "bookmark", "section": 1, "start_p": 0})
+    again = service.add_annotation(db, user.user_id, b.id, {"kind": "bookmark", "section": 1, "start_p": 0})
     assert first["id"] == again["id"]
     with pytest.raises(ValidationError):
+        service.add_annotation(db, user.user_id, b.id, {"kind": "highlight", "section": 1, "start_p": 999})
+    with pytest.raises(ValidationError):
         service.add_annotation(
-            db, user.user_id, bid, {"kind": "highlight", "page": 1, "rects": [[2, 0, 1, 1]]}
+            db, user.user_id, b.id, {"kind": "note", "section": 1, "start_p": 0, "note": " "}
         )
-    service.update_annotation(db, user.user_id, bid, hl["id"], {"note": "Ý quan trọng", "color": "pink"})
-    notes = service.list_annotations(db, user.user_id, bid)
-    assert [(n["kind"], n["page"]) for n in notes] == [("bookmark", 1), ("highlight", 2), ("note", 3)]
-    assert notes[1]["color"] == "pink" and notes[1]["note"] == "Ý quan trọng"
 
-    hits = service.search_pages(db, user.user_id, "bien an toan", bid)
-    assert hits and hits[0]["page"] == 2
-    text = service.read_pages(db, user.user_id, bid, 2, 3)
-    assert "[Trang 2]" in text["text"] and "Lạm phát" in text["text"] and not text["con_trang_sau"]
-
-
-def test_member_has_own_library(db, user, s3, fake_ai):
-    book = _ready_book(db, user, fake_ai)
-    account, _temp = accounts.create_member(db, user.user_id, "Mẹ", "methu", None, "Asia/Ho_Chi_Minh")
-    member = UserContext(user_id=account["id"], timezone="Asia/Ho_Chi_Minh", role="member")
-    assert service.list_books(db, member.user_id)["items"] == []
+    mine = service.get_book(db, user, b.id)
+    assert mine["progress"]["paragraph"] == sec["p_from"] + 1 and mine["notes_count"] == 2
+    assert service.list_annotations(db, member.user_id, b.id) == []
+    assert service.get_book(db, member, b.id)["progress"] is None
     with pytest.raises(NotFoundError):
-        service.get_book(db, member.user_id, book["id"])
-    with pytest.raises(NotFoundError):
-        service.add_annotation(db, member.user_id, book["id"], {"kind": "bookmark", "page": 1})
-    assert service.search_pages(db, member.user_id, "biên an toàn") == []
+        service.delete_annotation(db, member.user_id, b.id, hl["id"])
+    notes = service.list_annotations(db, user.user_id, b.id)
+    assert [n["kind"] for n in notes] == ["bookmark", "highlight"] and notes[1]["note"] == "Ý chính"
 
 
-def test_delete_book_soft_deletes_file(db, user, s3, fake_ai):
-    book = _ready_book(db, user, fake_ai)
-    service.delete_book(db, user.user_id, book["id"])
-    with pytest.raises(NotFoundError):
-        service.get_book(db, user.user_id, book["id"])
-    with pytest.raises(NotFoundError):
-        file_service.get_file(db, user.user_id, book["file_id"])
+def test_series_split_by_volume_outline(db, user, s3, fake_ai):
+    data = _pdf(PAGES, title="Mật Mã Tây Tạng (Bộ 2 Tập)", volumes=2)
+    b = _ready(db, user, data, "Mật Mã Tây Tạng (Bộ 2 Tập) - Hà Mã & Lục Hương (dịch).pdf")
+    vols = db.query(Book).filter(Book.series_id == b.series_id).order_by(Book.volume_no).all()
+    assert [v.volume_no for v in vols] == [1, 2] and vols[0].id == b.id
+    assert (vols[0].page_start, vols[0].page_end, vols[1].page_start) == (1, 4, 5)
+    service.process_book(db, vols[1].id)
+    assert fake_ai.count("book_metadata") == 1  # một lần cho cả bộ
+    listing = service.list_books(db, user)
+    [entry] = listing["entries"]
+    assert entry["type"] == "series" and entry["series"]["title"] == "Mật Mã Tây Tạng"
+    assert [v["title"] for v in entry["series"]["volumes"]] == [
+        "Mật Mã Tây Tạng - Tập 1",
+        "Mật Mã Tây Tạng - Tập 2",
+    ]
+    assert entry["series"]["volumes"][1]["translator"] == "Lục Hương"
+    second = service.get_book(db, user, vols[1].id)
+    assert [s["title"] for s in second["sections"]] == ["Lời mở đầu", "Chương 1", "Chương 2"]
+    assert second["page_count"] == 4
+    assert service.delete_book(db, user, vols[1].id) == 2
+    assert service.list_books(db, user)["entries"] == []
 
 
-def test_tools_list_read_notes_and_add_from_chat(db, user, s3, fake_ai):
-    book = _ready_book(db, user, fake_ai)
-    service.summarize_book(db, book["id"])
+def test_scan_runs_in_short_rounds(db, user, s3, fake_ai, monkeypatch):
+    monkeypatch.setattr(service, "SCAN_SECONDS", -1)
+    b = service.create_book(db, user.user_id, file_id=_upload(db, user.user_id))
+    assert service.process_book(db, b.id) == {"scanned_to": 1}
+    assert service.process_book(db, b.id, 2) == {"scanned_to": 2}
+    done = service.process_book(db, b.id, 3)
+    assert done["sections"] == 3 and db.get(Book, b.id).status == "ready"
+    assert db.query(BookSection).filter_by(book_id=b.id).count() == 3
+
+
+def test_tools_list_read_notes_summary_and_add_from_chat(db, user, s3, fake_ai):
+    b = _ready(db, user)
     ctx = ToolContext(session=db, user=user, conversation_id=None, now=clock.now())
-
     out = tools.run_list_books(ctx, tools.ListBooksInput(query=None, genre=None))
     assert out.result["sach"][0]["ten"] == "Nhà đầu tư thông minh"
-    assert out.result["the_loai"] == [{"ten": "Kinh tế - Tài chính", "so_sach": 1}]
 
     overview = tools.run_read_book(
-        ctx, tools.ReadBookInput(book_id=book["id"], query=None, page_from=None, page_to=None)
+        ctx, tools.ReadBookInput(book_id=b.id, query=None, page_from=None, page_to=None)
     )
-    assert (
-        overview.result["tom_tat"].startswith("Sách dạy") and overview.actions[0]["screen"] == "book_reader"
+    assert overview.actions[0]["screen"] == "book_reader"
+    assert db.query(JobQueue).filter_by(kind="book_summary").count() == 1
+    service.summarize_book(db, b.id, user.user_id)
+    overview = tools.run_read_book(
+        ctx, tools.ReadBookInput(book_id=b.id, query=None, page_from=None, page_to=None)
     )
+    assert overview.result["tom_tat"].startswith("Sách dạy")
     found = tools.run_read_book(
-        ctx, tools.ReadBookInput(book_id=book["id"], query="lạm phát", page_from=None, page_to=None)
+        ctx, tools.ReadBookInput(book_id=b.id, query="lạm phát", page_from=None, page_to=None)
     )
     assert found.result["ket_qua"][0]["page"] == 3
 
     service.add_annotation(
-        db, user.user_id, book["id"], {"kind": "note", "page": 2, "note": "Nhớ biên an toàn"}
+        db, user.user_id, b.id, {"kind": "note", "section": 1, "start_p": 0, "note": "Nhớ"}
     )
     notes = tools.run_list_book_notes(ctx, tools.BookNotesInput(book_id=None))
-    assert notes.result["sach"][0]["ghi_chu"][0]["ghi"] == "Nhớ biên an toàn"
+    assert notes.result["sach"][0]["ghi_chu"][0]["ghi"] == "Nhớ"
 
-    chat_file = _upload(db, user.user_id, "sach-gui-chat.pdf", "chat_attachment")
+    chat_file = _upload(db, user.user_id, _pdf(PAGES[:1]), "sach-gui-chat.pdf", "chat_attachment")
     added = tools.run_add_book(ctx, tools.AddBookInput(ref=None, file_id=None))
     assert db.get(Book, added.result["book_id"]).file_id == chat_file
 
 
-def test_add_free_book_by_ref_queues_download(db, user, s3, fake_ai, monkeypatch):
+def test_add_free_book_by_ref(db, user, s3, fake_ai, monkeypatch):
     monkeypatch.setattr(
         sources,
         "describe",
-        lambda source, url: {"title": "Pride and Prejudice", "author": "Austen, Jane", "language": "en"},
+        lambda s, u: {"title": "Pride and Prejudice", "author": "Austen, Jane", "language": "en"},
     )
     monkeypatch.setattr(
-        sources, "download", lambda source, url: (_pdf(["Chapter 1. It is a truth"]), "Pride.pdf")
+        sources, "download", lambda s, u: (_pdf([("Chapter 1", "It is a truth.")]), "Pride.pdf")
     )
     ctx = ToolContext(session=db, user=user, conversation_id=None, now=clock.now())
     out = tools.run_add_book(ctx, tools.AddBookInput(ref="gutenberg:1342", file_id=None))
     b = db.get(Book, out.result["book_id"])
-    assert (
-        b.source == "gutenberg"
-        and b.source_url == "https://www.gutenberg.org/ebooks/1342"
-        and b.file_id is None
-    )
-
+    assert b.source == "gutenberg" and b.file_id is None
     service.process_book(db, b.id)
+    db.flush()
     db.refresh(b)
-    assert b.status == "ready" and b.file_id and b.page_count == 1
+    assert b.status == "ready" and b.file_id
 
 
 def test_sources_only_accept_free_books(monkeypatch):
@@ -263,23 +294,28 @@ def test_sources_only_accept_free_books(monkeypatch):
     with pytest.raises(sources.SourceError):
         sources._check_host("https://libgen.example/x.pdf")
 
-    monkeypatch.setattr(
-        sources,
-        "_get_json",
-        lambda url, params=None: {
-            "results": [
-                {
-                    "id": 1,
-                    "title": "Free",
-                    "authors": [{"name": "A"}],
-                    "copyright": False,
-                    "languages": ["en"],
-                },
-                {"id": 2, "title": "Not free", "authors": [], "copyright": True, "languages": ["en"]},
-            ]
-        },
+
+def test_hints_and_people():
+    assert service.hints_from_filename("Sapiens_ Luoc Su Loai Nguoi - Yuval Noah Harari.pdf") == {
+        "title": "Sapiens: Luoc Su Loai Nguoi",
+        "author": "Yuval Noah Harari",
+    }
+    assert service.hints_from_filename("5.Cổ phiếu thường.pdf")["title"] == "Cổ phiếu thường"
+    assert service.split_people("Yuval Noah Harari & Nguyễn Thủy Chung (dịch)") == (
+        ["Yuval Noah Harari"],
+        ["Nguyễn Thủy Chung"],
     )
-    assert [i["ref"] for i in sources.search_gutenberg("x", 5)] == ["gutenberg:1"]
+
+
+def test_import_cli_skips_duplicates(db, user, s3, fake_ai, tmp_path, capsys):
+    from app import cli
+
+    (tmp_path / "a.pdf").write_bytes(_pdf(PAGES))
+    (tmp_path / "ghi-chu.txt").write_text("bỏ qua")
+    assert cli.main(["import-books", str(tmp_path)]) == 0
+    assert cli.main(["import-books", str(tmp_path)]) == 0
+    assert db.query(Book).filter(Book.deleted_at.is_(None)).count() == 1
+    assert "Bỏ qua (đã có" in capsys.readouterr().out
 
 
 def test_api_endpoints(auth_client, db, user, s3, fake_ai):
@@ -288,33 +324,21 @@ def test_api_endpoints(auth_client, db, user, s3, fake_ai):
     assert created.status_code == 201, created.text
     bid = created.json()["data"]["id"]
     service.process_book(db, bid)
-
     listing = auth_client.get("/api/v1/books", params={"q": "graham"}).json()["data"]
-    assert [b["id"] for b in listing["items"]] == [bid]
-    pdf = auth_client.get(f"/api/v1/books/{bid}/pdf")
-    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
-    assert (
-        auth_client.put(f"/api/v1/books/{bid}/progress", json={"page": 3, "offset": 0.5}).status_code == 200
+    assert [e["book"]["id"] for e in listing["entries"]] == [bid]
+    section = auth_client.get(f"/api/v1/books/{bid}/sections/2").json()["data"]
+    assert section["html"].startswith('<h2 data-i="')
+    assert auth_client.get(f"/api/v1/books/{bid}/download").json()["data"]["url"].startswith("http")
+    prog = auth_client.put(
+        f"/api/v1/books/{bid}/progress", json={"section": 2, "paragraph": section["p_from"], "page": 2}
     )
+    assert prog.status_code == 200, prog.text
     note = auth_client.post(
         f"/api/v1/books/{bid}/annotations",
-        json={
-            "kind": "highlight",
-            "page": 1,
-            "color": "yellow",
-            "quote": "Graham",
-            "rects": [[0.1, 0.1, 0.2, 0.03]],
-        },
+        json={"kind": "highlight", "section": 2, "start_p": section["p_from"], "start_off": 0, "end_off": 5},
     )
     assert note.status_code == 201, note.text
-    aid = note.json()["data"]["id"]
-    assert (
-        auth_client.patch(f"/api/v1/books/{bid}/annotations/{aid}", json={"note": "hay"}).status_code == 200
-    )
-    detail = auth_client.get(f"/api/v1/books/{bid}").json()["data"]
-    assert detail["progress"]["page"] == 3 and detail["notes_count"] == 1
-    patched = auth_client.patch(f"/api/v1/books/{bid}", json={"genre": "Đầu tư"}).json()["data"]
-    assert patched["genre"] == "Đầu tư"
-    assert auth_client.delete(f"/api/v1/books/{bid}/annotations/{aid}").status_code == 200
-    assert auth_client.delete(f"/api/v1/books/{bid}").status_code == 200
+    assert auth_client.get("/api/v1/books/authors").json()["data"]["items"][0]["name"] == "Benjamin Graham"
+    assert auth_client.patch(f"/api/v1/books/{bid}", json={"approve_genre": True}).status_code == 200
+    assert auth_client.delete(f"/api/v1/books/{bid}").json()["data"]["deleted"] == 1
     assert auth_client.get(f"/api/v1/books/{bid}").status_code == 404

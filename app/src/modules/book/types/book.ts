@@ -1,41 +1,76 @@
-// Kho sách (QĐ-65), khớp backend/app/modules/book/service.py.
+// Kho sách chung (QĐ-65), khớp backend/app/modules/book/service.py.
 
 export interface BookProgress {
+  section: number
+  paragraph: number
   page: number
-  offset: number
-  at: string | null
+  at: string
+}
+
+export interface Author {
+  id: number
+  name: string
 }
 
 export interface Book {
   id: number
   title: string
-  author: string | null
+  authors: Author[]
+  translator: string | null
   genre: string | null
+  genre_pending: boolean
   description: string | null
   language: string | null
-  source: 'upload' | 'chat' | 'gutenberg' | 'archive'
-  source_url: string | null
+  meta_source: 'file' | 'ai' | 'user'
+  series_id: number | null
+  volume_no: number | null
+  source: 'upload' | 'chat' | 'gutenberg' | 'archive' | 'import'
   status: 'processing' | 'ready' | 'failed'
   page_count: number | null
+  scanned_pages: number | null
   has_text: boolean
-  has_summary: boolean
-  file_id: number | null
-  progress: BookProgress
-  notes_count: number | null
+  has_pdf: boolean
+  can_edit: boolean
+  progress: BookProgress | null
+  notes_count: number
   created_at: string
-  updated_at: string
 }
 
-export interface OutlineItem {
+export interface SectionInfo {
+  seq: number
   title: string
-  page: number
-  level: number
+  page_from: number
+  page_to: number
+  p_from: number
+  p_to: number
 }
 
 export interface BookDetail extends Book {
-  outline: OutlineItem[]
   summary: string | null
+  sections: SectionInfo[]
+  series: { id: number; title: string; volumes: { id: number; volume_no: number; title: string; status: Book['status'] }[] } | null
 }
+
+export interface Section extends SectionInfo {
+  html: string
+}
+
+export interface SeriesEntry {
+  id: number
+  title: string
+  volumes: Book[]
+  authors: Author[]
+  genre: string | null
+  genre_pending: boolean
+  meta_source: Book['meta_source']
+  translator: string | null
+  description: string | null
+  can_edit: boolean
+  reading: { book_id: number; volume_no: number } | null
+  status: Book['status']
+}
+
+export type LibraryEntry = { type: 'book'; book: Book } | { type: 'series'; series: SeriesEntry }
 
 export interface GenreCount {
   genre: string
@@ -44,34 +79,40 @@ export interface GenreCount {
 }
 
 export interface BookList {
-  items: Book[]
+  entries: LibraryEntry[]
   genres: GenreCount[]
   suggested_genres: string[]
 }
 
 export type AnnotationKind = 'bookmark' | 'highlight' | 'note'
 export type HighlightColor = 'yellow' | 'green' | 'blue' | 'pink' | 'purple'
-// Ô tô trên trang, tỉ lệ 0..1: [x, y, rộng, cao].
-export type Rect = [number, number, number, number]
 
-export interface Annotation {
+// Neo theo đoạn (data-i trong HTML) và vị trí ký tự trong đoạn.
+export interface Anchor {
+  section: number
+  start_p: number
+  start_off: number
+  end_p: number
+  end_off: number
+  page: number
+}
+
+export interface Annotation extends Anchor {
   id: number
   book_id: number
   kind: AnnotationKind
-  page: number
   color: HighlightColor | null
   quote: string | null
   note: string | null
-  rects: Rect[]
   created_at: string
   updated_at: string
 }
 
-export interface AnnotationInput {
+export interface AnnotationInput extends Partial<Anchor> {
   kind: AnnotationKind
-  page: number
+  section: number
+  start_p: number
   color?: HighlightColor | null
   quote?: string | null
   note?: string | null
-  rects?: Rect[] | null
 }

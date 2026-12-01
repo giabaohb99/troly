@@ -133,15 +133,6 @@ def read_file_bytes(
     return storage.get_bytes(_bucket(), f.r2_key, max_bytes + 1), f.mime, f.original_name
 
 
-def open_file_stream(session: Session, user_id: int, file_id: int) -> tuple:
-    """Cho module khác trả tệp lớn qua api (sách PDF, QĐ-65): `(thân đọc dần, độ dài, mime)`."""
-    f = _get(session, user_id, file_id)
-    if f.status != "ready":
-        raise ValidationError("Tệp chưa tải lên xong.")
-    body, length = storage.open_stream(_bucket(), f.r2_key)
-    return body, length or f.size_bytes, f.mime
-
-
 def store_generated_file(
     session: Session, user_id: int, data: bytes, mime: str, filename: str, purpose: str
 ) -> dict:

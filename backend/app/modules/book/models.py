@@ -1,13 +1,17 @@
-"""Kho sách (QĐ-65): sách PDF của từng người, chữ từng trang để tìm và hỏi đáp, ghi chú và highlight."""
+"""Kho sách (QĐ-65): sách dùng chung mọi tài khoản; vị trí đọc, ghi chú, highlight riêng từng người.
+
+Sách đọc bằng bản HTML trích từ PDF (`tab_book_section`, chia theo chương), PDF gốc giữ nguyên trên R2 để tải về.
+Bộ nhiều tập: một tệp PDF, mỗi tập một sách trỏ cùng tệp với khoảng trang riêng.
+"""
 
 from datetime import datetime
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     Computed,
     DateTime,
-    Float,
     ForeignKey,
     Index,
     Integer,
@@ -17,51 +21,94 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.db import Base, UserOwnedMixin
+from app.core.db import Base, TimestampMixin, UserOwnedMixin
 
-SOURCES = ("upload", "chat", "gutenberg", "archive")
+SOURCES = ("upload", "chat", "gutenberg", "archive", "import")
 STATUSES = ("processing", "ready", "failed")
+META_SOURCES = ("file", "ai", "user")
 KINDS = ("bookmark", "highlight", "note")
 COLORS = ("yellow", "green", "blue", "pink", "purple")
 
 
-class Book(UserOwnedMixin, Base):
+class BookAuthor(TimestampMixin, Base):
+    __tablename__ = "tab_book_author"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(Text)
+    # Tên bỏ dấu, chữ thường: gộp trùng "Yuval Noah Harari" và "yuval noah harari".
+    name_key: Mapped[str] = mapped_column(Text, unique=True)
+
+
+class BookSeries(TimestampMixin, Base):
+    __tablename__ = "tab_book_series"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    title: Mapped[str] = mapped_column(Text)
+    uploaded_by: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("tab_user.id", ondelete="SET NULL")
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Book(TimestampMixin, Base):
     __tablename__ = "tab_book"
     __table_args__ = (
         CheckConstraint(f"source IN {SOURCES}", name="source"),
         CheckConstraint(f"status IN {STATUSES}", name="status"),
-        Index(
-            "ix_tab_book_live",
-            "user_id",
-            text("updated_at DESC"),
-            postgresql_where=text("deleted_at IS NULL"),
-        ),
+        CheckConstraint(f"meta_source IN {META_SOURCES}", name="meta_source"),
+        Index("ix_tab_book_live", text("updated_at DESC"), postgresql_where=text("deleted_at IS NULL")),
+        Index("ix_tab_book_series", "series_id", "volume_no"),
     )
 
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    # Người đưa sách vào kho: cùng chủ tài khoản là người sửa, xóa được.
+    uploaded_by: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("tab_user.id", ondelete="SET NULL"), index=True
+    )
     file_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("tab_file.id", ondelete="SET NULL"))
+    series_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("tab_book_series.id", ondelete="CASCADE")
+    )
+    volume_no: Mapped[int | None] = mapped_column(Integer)
+    # Khoảng trang của sách trong tệp PDF (bộ nhiều tập); null là cả tệp.
+    page_start: Mapped[int | None] = mapped_column(Integer)
+    page_end: Mapped[int | None] = mapped_column(Integer)
     title: Mapped[str] = mapped_column(Text)
-    author: Mapped[str | None] = mapped_column(Text)
+    translator: Mapped[str | None] = mapped_column(Text)
     genre: Mapped[str | None] = mapped_column(Text)
+    # AI đề xuất thể loại ngoài danh sách có sẵn: chờ người tải lên hoặc chủ duyệt.
+    genre_pending: Mapped[bool] = mapped_column(Boolean, server_default="false")
     description: Mapped[str | None] = mapped_column(Text)
     language: Mapped[str | None] = mapped_column(Text)
-    # Chữ thường bỏ dấu của tên, tác giả, thể loại: tìm không cần gõ dấu.
+    # Thông tin lấy từ đâu: file (tên tệp, siêu dữ liệu PDF), ai (AI gợi ý), user (người sửa tay).
+    meta_source: Mapped[str] = mapped_column(Text, server_default="file")
     search_key: Mapped[str] = mapped_column(Text, server_default="")
     source: Mapped[str] = mapped_column(Text, server_default="upload")
     source_url: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, server_default="processing")
     page_count: Mapped[int | None] = mapped_column(Integer)
     text_pages: Mapped[int] = mapped_column(Integer, server_default="0")
+    ocr_pages: Mapped[int] = mapped_column(Integer, server_default="0")
     outline: Mapped[list | None] = mapped_column(JSONB)
     summary: Mapped[str | None] = mapped_column(Text)
-    # Người dùng đã tự sửa tên, tác giả, thể loại thì trợ lý không ghi đè gợi ý nữa.
-    meta_edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    last_page: Mapped[int] = mapped_column(Integer, server_default="1")
-    last_offset: Mapped[float] = mapped_column(Float, server_default="0")
-    last_read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class BookAuthorLink(Base):
+    __tablename__ = "tab_book_author_link"
+
+    book_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("tab_book.id", ondelete="CASCADE"), primary_key=True
+    )
+    author_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("tab_book_author.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    seq: Mapped[int] = mapped_column(Integer, server_default="0")
+
+
 class BookPage(Base):
+    """Chữ thô từng trang (trang tính trong sách): trợ lý tìm và trích theo trang."""
+
     __tablename__ = "tab_book_page"
     __table_args__ = (Index("ix_tab_book_page_search", "search_vector", postgresql_using="gin"),)
 
@@ -69,29 +116,77 @@ class BookPage(Base):
         BigInteger, ForeignKey("tab_book.id", ondelete="CASCADE"), primary_key=True
     )
     page_no: Mapped[int] = mapped_column(Integer, primary_key=True)
-    user_id: Mapped[int] = mapped_column(
-        BigInteger, ForeignKey("tab_user.id", ondelete="CASCADE"), index=True
-    )
     content: Mapped[str] = mapped_column(Text)
     search_vector: Mapped[str | None] = mapped_column(
         TSVECTOR, Computed("to_tsvector('troly_vn', content)", persisted=True)
     )
 
 
+class BookSection(Base):
+    """Một chương (hoặc khúc khoảng 40.000 ký tự) ở dạng HTML đã làm sạch; màn đọc tải từng phần."""
+
+    __tablename__ = "tab_book_section"
+
+    book_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("tab_book.id", ondelete="CASCADE"), primary_key=True
+    )
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True)
+    title: Mapped[str] = mapped_column(Text)
+    page_from: Mapped[int] = mapped_column(Integer)
+    page_to: Mapped[int] = mapped_column(Integer)
+    # Số thứ tự đoạn (data-i) đầu và cuối của phần: neo vị trí đọc, highlight theo đoạn.
+    p_from: Mapped[int] = mapped_column(Integer)
+    p_to: Mapped[int] = mapped_column(Integer)
+    chars: Mapped[int] = mapped_column(Integer)
+    html: Mapped[str] = mapped_column(Text)
+
+
+class BookProgress(Base):
+    __tablename__ = "tab_book_progress"
+
+    user_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("tab_user.id", ondelete="CASCADE"), primary_key=True
+    )
+    book_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("tab_book.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    section_seq: Mapped[int] = mapped_column(Integer)
+    paragraph: Mapped[int] = mapped_column(Integer)
+    page: Mapped[int] = mapped_column(Integer)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text("now()"))
+
+
 class BookAnnotation(UserOwnedMixin, Base):
+    """Đánh dấu, highlight, ghi chú của một người, neo theo đoạn (data-i) và vị trí ký tự trong đoạn."""
+
     __tablename__ = "tab_book_annotation"
     __table_args__ = (
         CheckConstraint(f"kind IN {KINDS}", name="kind"),
         CheckConstraint(f"color IS NULL OR color IN {COLORS}", name="color"),
-        CheckConstraint("page_no > 0", name="page_positive"),
-        Index("ix_tab_book_annotation_book", "book_id", "page_no"),
+        CheckConstraint("start_p >= 0 AND end_p >= start_p", name="range"),
+        Index("ix_tab_book_annotation_book", "user_id", "book_id", "start_p"),
     )
 
     book_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("tab_book.id", ondelete="CASCADE"))
     kind: Mapped[str] = mapped_column(Text)
-    page_no: Mapped[int] = mapped_column(Integer)
+    section_seq: Mapped[int] = mapped_column(Integer)
+    start_p: Mapped[int] = mapped_column(Integer)
+    start_off: Mapped[int] = mapped_column(Integer, server_default="0")
+    end_p: Mapped[int] = mapped_column(Integer)
+    end_off: Mapped[int] = mapped_column(Integer, server_default="0")
+    page: Mapped[int] = mapped_column(Integer)
     color: Mapped[str | None] = mapped_column(Text)
     quote: Mapped[str | None] = mapped_column(Text)
     note: Mapped[str | None] = mapped_column(Text)
-    # Ô chữ được tô trên trang, tỉ lệ 0..1 theo khổ trang: [[x, y, rộng, cao], ...]; dùng chung mọi cỡ màn.
-    rects: Mapped[list | None] = mapped_column(JSONB)
+
+
+class BookScan(Base):
+    """Kết quả tạm bước 1 (dòng chữ từng trang, kể cả nhận chữ bản quét); xóa sau khi dựng xong sách."""
+
+    __tablename__ = "tab_book_scan"
+
+    book_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("tab_book.id", ondelete="CASCADE"), primary_key=True
+    )
+    page_no: Mapped[int] = mapped_column(Integer, primary_key=True)
+    data: Mapped[dict] = mapped_column(JSONB)

@@ -25,6 +25,7 @@ dependencies = [
     "fpdf2>=2.8",
     "openpyxl>=3.1",
     "pypdf>=5.1",
+    "pymupdf>=1.26",
     "tzdata>=2024.2",
     "anthropic>=0.75",
 ]

@@ -1,14 +1,14 @@
 import { useState } from 'react'
-import { Bookmark, Highlighter, StickyNote, Trash2 } from 'lucide-react'
-import type { Annotation, AnnotationKind, HighlightColor, OutlineItem } from '@/modules/book/types/book'
-import { HIGHLIGHT_COLORS, READER_THEMES, type ReaderTheme } from '@/modules/book/utils/reader'
+import { Bookmark, Download, Highlighter, StickyNote, Trash2 } from 'lucide-react'
+import type { Annotation, AnnotationKind, BookDetail, HighlightColor } from '@/modules/book/types/book'
+import { FONT_SIZES, HIGHLIGHT_COLORS, READER_THEMES, type ReaderPrefs } from '@/modules/book/utils/reader'
 import { Button } from '@/shared/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/shared/ui/dialog'
-import { Input } from '@/shared/ui/input'
+import { Switch } from '@/shared/ui/switch'
 import { Textarea } from '@/shared/ui/textarea'
 import { cn } from '@/shared/utils/cn'
 
-// Các bảng phụ của màn đọc sách (QĐ-65): chọn màu tô, sửa ghi chú, danh sách ghi chú, đi tới trang, cài đặt đọc.
+// Các bảng phụ của màn đọc sách (QĐ-65): chọn màu tô, sửa ghi chú, danh sách ghi chú, mục lục, cài đặt đọc.
 
 export function ColorDots({ value, onPick }: { value?: HighlightColor | null; onPick: (c: HighlightColor) => void }) {
   return (
@@ -31,7 +31,7 @@ export function ColorDots({ value, onPick }: { value?: HighlightColor | null; on
 export function SelectionBar({ onHighlight, onNote, onCancel }: { onHighlight: (c: HighlightColor) => void; onNote: () => void; onCancel: () => void }) {
   return (
     <div
-      className="fixed inset-x-0 bottom-0 z-50 flex items-center justify-center gap-3 border-t bg-background/95 px-3 pt-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] shadow-lg backdrop-blur"
+      className="fixed inset-x-0 bottom-0 z-50 flex items-center justify-center gap-3 border-t bg-background/95 px-3 pt-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] text-foreground shadow-lg backdrop-blur"
       onMouseDown={(e) => e.preventDefault()}
     >
       <ColorDots onPick={onHighlight} />
@@ -45,32 +45,43 @@ export function SelectionBar({ onHighlight, onNote, onCancel }: { onHighlight: (
   )
 }
 
+export interface Draft {
+  id?: number
+  kind: AnnotationKind
+  page: number
+  quote: string | null
+  note: string | null
+  color: HighlightColor | null
+}
+
 export function AnnotationDialog({
-  annotation,
-  open,
+  draft,
   title,
   onClose,
   onSave,
   onDelete,
 }: {
-  annotation: Pick<Annotation, 'kind' | 'quote' | 'note' | 'color' | 'page'> | null
-  open: boolean
+  draft: Draft
   title: string
   onClose: () => void
   onSave: (note: string, color: HighlightColor | null) => void
   onDelete?: () => void
 }) {
-  const [note, setNote] = useState(annotation?.note ?? '')
-  const [color, setColor] = useState<HighlightColor | null>(annotation?.color ?? null)
+  const [note, setNote] = useState(draft.note ?? '')
+  const [color, setColor] = useState<HighlightColor | null>(draft.color)
   return (
-    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>Trang {annotation?.page}</DialogDescription>
+          <DialogDescription>Trang {draft.page}</DialogDescription>
         </DialogHeader>
-        {annotation?.quote && <blockquote className="max-h-40 overflow-y-auto border-l-4 pl-3 text-sm text-muted-foreground" style={{ borderColor: HIGHLIGHT_COLORS.find((c) => c.value === color)?.css }}>{annotation.quote}</blockquote>}
-        {annotation?.kind === 'highlight' && <ColorDots value={color} onPick={setColor} />}
+        {draft.quote && (
+          <blockquote className="max-h-40 overflow-y-auto border-l-4 pl-3 text-sm text-muted-foreground" style={{ borderColor: HIGHLIGHT_COLORS.find((c) => c.value === color)?.css }}>
+            {draft.quote}
+          </blockquote>
+        )}
+        {draft.kind === 'highlight' && <ColorDots value={color} onPick={setColor} />}
         <Textarea autoFocus value={note} onChange={(e) => setNote(e.target.value)} placeholder="Viết ghi chú..." rows={4} maxLength={5000} />
         <div className="flex justify-between gap-2">
           {onDelete ? (
@@ -80,7 +91,7 @@ export function AnnotationDialog({
           ) : (
             <span />
           )}
-          <Button onClick={() => onSave(note.trim(), color)} disabled={annotation?.kind === 'note' && !note.trim()}>
+          <Button onClick={() => onSave(note.trim(), color)} disabled={draft.kind === 'note' && !note.trim()}>
             Lưu
           </Button>
         </div>
@@ -99,15 +110,13 @@ export function NotesPanel({
   onJump,
   onEdit,
   onDelete,
-  onAddNote,
 }: {
   open: boolean
   onClose: () => void
   items: Annotation[]
-  onJump: (page: number) => void
+  onJump: (a: Annotation) => void
   onEdit: (a: Annotation) => void
   onDelete: (a: Annotation) => void
-  onAddNote: () => void
 }) {
   const [kind, setKind] = useState<AnnotationKind | 'all'>('all')
   const shown = items.filter((a) => kind === 'all' || a.kind === kind)
@@ -116,7 +125,9 @@ export function NotesPanel({
       <DialogContent className="max-h-[85dvh] overflow-hidden">
         <DialogHeader>
           <DialogTitle>Ghi chú và highlight</DialogTitle>
-          <DialogDescription>{items.length ? `${items.length} mục, bấm để tới trang` : 'Chưa có mục nào. Chọn chữ trên trang để tô màu hoặc ghi chú.'}</DialogDescription>
+          <DialogDescription>
+            {items.length ? `${items.length} mục, chỉ tài khoản này thấy; bấm để tới chỗ đó` : 'Chưa có mục nào. Chọn chữ để tô màu hoặc ghi chú.'}
+          </DialogDescription>
         </DialogHeader>
         <div className="flex flex-wrap gap-1.5">
           {(['all', 'highlight', 'note', 'bookmark'] as const).map((k) => (
@@ -124,16 +135,13 @@ export function NotesPanel({
               {k === 'all' ? 'Tất cả' : KIND_LABEL[k]}
             </Button>
           ))}
-          <Button size="xs" variant="outline" className="ml-auto" onClick={onAddNote}>
-            <StickyNote /> Ghi chú trang này
-          </Button>
         </div>
         <ul className="-mx-2 flex min-h-0 flex-col gap-1 overflow-y-auto">
           {shown.map((a) => {
             const Icon = KIND_ICON[a.kind]
             return (
               <li key={a.id} className="flex items-start gap-2 rounded-lg px-2 py-2 hover:bg-secondary">
-                <button type="button" className="flex min-w-0 flex-1 items-start gap-2 text-left" onClick={() => onJump(a.page)}>
+                <button type="button" className="flex min-w-0 flex-1 items-start gap-2 text-left" onClick={() => onJump(a)}>
                   <Icon className="mt-0.5 size-4 shrink-0" style={a.kind === 'highlight' ? { color: HIGHLIGHT_COLORS.find((c) => c.value === a.color)?.css } : undefined} />
                   <span className="min-w-0 flex-1">
                     <span className="text-xs text-muted-foreground">Trang {a.page}</span>
@@ -158,83 +166,68 @@ export function NotesPanel({
   )
 }
 
-export function GotoDialog({
+export function TocDialog({
   open,
   onClose,
-  pageCount,
+  book,
   current,
-  outline,
-  onJump,
+  onSection,
+  onVolume,
+  onDownload,
 }: {
   open: boolean
   onClose: () => void
-  pageCount: number
+  book: BookDetail
   current: number
-  outline: OutlineItem[]
-  onJump: (page: number) => void
+  onSection: (seq: number) => void
+  onVolume: (bookId: number) => void
+  onDownload: () => void
 }) {
-  const [value, setValue] = useState(String(current))
-  const page = Number(value)
-  const valid = Number.isInteger(page) && page >= 1 && page <= pageCount
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-h-[85dvh] overflow-hidden">
         <DialogHeader>
-          <DialogTitle>Đi tới trang</DialogTitle>
-          <DialogDescription>Sách có {pageCount} trang</DialogDescription>
+          <DialogTitle>Mục lục</DialogTitle>
+          <DialogDescription>
+            {book.page_count ? `${book.page_count} trang` : ''}
+            {book.series ? ` · ${book.series.title}, tập ${book.volume_no}` : ''}
+          </DialogDescription>
         </DialogHeader>
-        <form
-          className="flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (valid) onJump(page)
-          }}
-        >
-          <Input type="number" inputMode="numeric" min={1} max={pageCount} value={value} onChange={(e) => setValue(e.target.value)} />
-          <Button type="submit" disabled={!valid}>
-            Đi
+        {book.series && (
+          <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+            {book.series.volumes.map((v) => (
+              <Button key={v.id} size="xs" variant={v.id === book.id ? 'default' : 'secondary'} disabled={v.status !== 'ready'} onClick={() => onVolume(v.id)}>
+                Tập {v.volume_no}
+              </Button>
+            ))}
+          </div>
+        )}
+        <ul className="-mx-2 min-h-0 overflow-y-auto">
+          {book.sections.map((s) => (
+            <li key={s.seq}>
+              <button
+                type="button"
+                className={cn('flex w-full justify-between gap-3 rounded px-2 py-1.5 text-left text-sm hover:bg-secondary', s.seq === current && 'bg-secondary font-medium text-primary')}
+                onClick={() => onSection(s.seq)}
+              >
+                <span className="min-w-0">{s.title}</span>
+                <span className="shrink-0 text-muted-foreground">{s.page_from}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {book.has_pdf && (
+          <Button variant="outline" onClick={onDownload}>
+            <Download /> Tải tệp PDF gốc
           </Button>
-        </form>
-        {outline.length > 0 && (
-          <>
-            <p className="text-sm font-medium">Mục lục</p>
-            <ul className="-mx-2 min-h-0 overflow-y-auto">
-              {outline.map((o, i) => (
-                <li key={i}>
-                  <button
-                    type="button"
-                    className="flex w-full justify-between gap-3 rounded px-2 py-1.5 text-left text-sm hover:bg-secondary"
-                    style={{ paddingLeft: `${0.5 + o.level * 1}rem` }}
-                    onClick={() => onJump(o.page)}
-                  >
-                    <span className="min-w-0">{o.title}</span>
-                    <span className="shrink-0 text-muted-foreground">{o.page}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </>
         )}
       </DialogContent>
     </Dialog>
   )
 }
 
-export function SettingsDialog({
-  open,
-  onClose,
-  theme,
-  zoom,
-  onTheme,
-  onZoom,
-}: {
-  open: boolean
-  onClose: () => void
-  theme: ReaderTheme
-  zoom: number
-  onTheme: (t: ReaderTheme) => void
-  onZoom: (dir: 1 | -1 | 0) => void
-}) {
+export function SettingsDialog({ open, onClose, prefs, onChange }: { open: boolean; onClose: () => void; prefs: ReaderPrefs; onChange: (next: Partial<ReaderPrefs>) => void }) {
+  const idx = FONT_SIZES.indexOf(prefs.fontSize)
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent>
@@ -248,28 +241,30 @@ export function SettingsDialog({
             <button
               key={t.value}
               type="button"
-              onClick={() => onTheme(t.value)}
-              className={cn('flex flex-col items-center gap-1 rounded-lg border-2 p-2 text-xs', theme === t.value ? 'border-primary' : 'border-transparent')}
+              onClick={() => onChange({ theme: t.value })}
+              className={cn('flex flex-col items-center gap-1 rounded-lg border-2 p-2 text-xs', prefs.theme === t.value ? 'border-primary' : 'border-transparent')}
             >
-              <span className="flex size-10 items-center justify-center rounded-md border text-base font-serif" style={{ background: t.page, color: t.value === 'dark' ? '#d6d6d6' : '#2b2118' }}>
+              <span className="flex size-10 items-center justify-center rounded-md border font-serif text-base" style={{ background: t.bg, color: t.fg }}>
                 Aa
               </span>
               {t.label}
             </button>
           ))}
         </div>
-        <p className="text-sm font-medium">Cỡ chữ (thu phóng trang)</p>
+        <p className="text-sm font-medium">Cỡ chữ</p>
         <div className="flex items-center gap-3">
-          <Button variant="outline" onClick={() => onZoom(-1)} aria-label="Thu nhỏ">
+          <Button variant="outline" disabled={idx <= 0} onClick={() => onChange({ fontSize: FONT_SIZES[Math.max(idx - 1, 0)] })} aria-label="Chữ nhỏ hơn">
             A-
           </Button>
-          <button type="button" className="min-w-16 text-center text-sm" onClick={() => onZoom(0)}>
-            {Math.round(zoom * 100)}%
-          </button>
-          <Button variant="outline" onClick={() => onZoom(1)} aria-label="Phóng to">
+          <span className="min-w-12 text-center text-sm">{prefs.fontSize}</span>
+          <Button variant="outline" disabled={idx >= FONT_SIZES.length - 1} onClick={() => onChange({ fontSize: FONT_SIZES[Math.min(idx + 1, FONT_SIZES.length - 1)] })} aria-label="Chữ to hơn">
             A+
           </Button>
         </div>
+        <label className="flex items-center justify-between gap-3 text-sm">
+          Chữ có chân (kiểu sách in)
+          <Switch checked={prefs.serif} onCheckedChange={(v) => onChange({ serif: v })} />
+        </label>
       </DialogContent>
     </Dialog>
   )

@@ -9,6 +9,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # pg_dump phải đúng bản 16 như máy chủ: bản 17 của Debian ghi định dạng và lệnh (transaction_timeout)
 # mà pg_restore, máy chủ 16 không đọc được. Lấy postgresql-client-16 từ kho chính thức apt.postgresql.org.
 # fonts-dejavu-core: font Unicode đủ dấu tiếng Việt cho tệp PDF bot xuất (QĐ-41), không tải lúc chạy.
+# tesseract-ocr (vie, eng): nhận chữ sách PDF bản quét của kho sách (QĐ-65), chạy trong worker, không tốn tiền AI.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl \
     && install -d /usr/share/postgresql-common/pgdg \
@@ -18,6 +19,7 @@ RUN apt-get update \
        > /etc/apt/sources.list.d/pgdg.list \
     && apt-get update \
     && apt-get install -y --no-install-recommends postgresql-client-16 fonts-dejavu-core \
+       tesseract-ocr tesseract-ocr-vie tesseract-ocr-eng \
     && apt-get purge -y curl && apt-get autoremove -y \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app

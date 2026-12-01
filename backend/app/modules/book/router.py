@@ -1,9 +1,8 @@
-"""Đường /books: kho sách PDF, vị trí đọc, ghi chú và highlight (QĐ-65)."""
+"""Đường /books: kho sách chung, HTML từng chương, vị trí đọc, ghi chú và highlight riêng từng người (QĐ-65)."""
 
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
-from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
@@ -21,33 +20,38 @@ Color = Literal["yellow", "green", "blue", "pink", "purple"]
 class BookIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     file_id: int
-    title: str | None = Field(default=None, max_length=300)
-    author: str | None = Field(default=None, max_length=300)
-    genre: str | None = Field(default=None, max_length=80)
 
 
 class BookPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
     title: str | None = Field(default=None, max_length=300)
-    author: str | None = Field(default=None, max_length=300)
+    authors: list[str] | None = Field(default=None, max_length=10)
+    translator: str | None = Field(default=None, max_length=300)
     genre: str | None = Field(default=None, max_length=80)
     description: str | None = Field(default=None, max_length=3000)
+    series_title: str | None = Field(default=None, max_length=300)
+    approve_genre: bool | None = None
 
 
 class ProgressIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    section: int = Field(ge=1)
+    paragraph: int = Field(ge=0)
     page: int = Field(ge=1)
-    offset: float = Field(default=0, ge=0, le=1)
 
 
 class AnnotationIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     kind: Literal["bookmark", "highlight", "note"]
-    page: int = Field(ge=1)
+    section: int = Field(ge=1)
+    start_p: int = Field(ge=0)
+    start_off: int = Field(default=0, ge=0)
+    end_p: int | None = Field(default=None, ge=0)
+    end_off: int = Field(default=0, ge=0)
+    page: int | None = Field(default=None, ge=1)
     color: Color | None = None
     quote: str | None = Field(default=None, max_length=5000)
     note: str | None = Field(default=None, max_length=5000)
-    rects: list[list[float]] | None = None
 
 
 class AnnotationPatch(BaseModel):
@@ -60,33 +64,43 @@ class AnnotationPatch(BaseModel):
 def get_books(
     q: str | None = Query(None, max_length=200),
     genre: str | None = Query(None, max_length=80),
+    author_id: int | None = None,
     user: UserContext = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> dict:
-    return ok(service.list_books(session, user.user_id, q, genre))
+    return ok(service.list_books(session, user, q, genre, author_id))
+
+
+@router.get("/authors")
+def get_authors(
+    user: UserContext = Depends(get_current_user), session: Session = Depends(get_session)
+) -> dict:
+    return ok({"items": service.list_authors(session)})
 
 
 @router.post("", status_code=201)
 def post_book(
     body: BookIn, user: UserContext = Depends(get_current_user), session: Session = Depends(get_session)
 ) -> dict:
-    return ok(
-        service.create_book(
-            session,
-            user.user_id,
-            file_id=body.file_id,
-            title=body.title,
-            author=body.author,
-            genre=body.genre,
-        )
-    )
+    b = service.create_book(session, user.user_id, file_id=body.file_id)
+    return ok(service.get_book(session, user, b.id))
 
 
 @router.get("/{book_id}")
 def get_book(
     book_id: int, user: UserContext = Depends(get_current_user), session: Session = Depends(get_session)
 ) -> dict:
-    return ok(service.get_book(session, user.user_id, book_id))
+    return ok(service.get_book(session, user, book_id))
+
+
+@router.get("/{book_id}/sections/{seq}")
+def get_section(
+    book_id: int,
+    seq: int,
+    user: UserContext = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> dict:
+    return ok(service.get_section(session, book_id, seq))
 
 
 @router.patch("/{book_id}")
@@ -96,35 +110,28 @@ def patch_book(
     user: UserContext = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> dict:
-    return ok(service.update_book(session, user.user_id, book_id, body.model_dump(exclude_unset=True)))
+    return ok(service.update_book(session, user, book_id, body.model_dump(exclude_unset=True)))
 
 
 @router.delete("/{book_id}")
 def delete_book(
     book_id: int, user: UserContext = Depends(get_current_user), session: Session = Depends(get_session)
 ) -> dict:
-    service.delete_book(session, user.user_id, book_id)
-    return ok(None)
+    return ok({"deleted": service.delete_book(session, user, book_id)})
 
 
 @router.post("/{book_id}/retry")
 def post_retry(
     book_id: int, user: UserContext = Depends(get_current_user), session: Session = Depends(get_session)
 ) -> dict:
-    return ok(service.retry_book(session, user.user_id, book_id))
+    return ok(service.retry_book(session, user, book_id))
 
 
-@router.get("/{book_id}/pdf")
-def get_pdf(
+@router.get("/{book_id}/download")
+def get_download(
     book_id: int, user: UserContext = Depends(get_current_user), session: Session = Depends(get_session)
-) -> StreamingResponse:
-    """Tệp PDF qua api (cùng tên miền với bản web, khỏi CORS của R2); app giữ bản sao trong bộ nhớ đệm."""
-    body, length, mime = service.open_pdf(session, user.user_id, book_id)
-    return StreamingResponse(
-        body.iter_chunks(256 * 1024),
-        media_type=mime,
-        headers={"Content-Length": str(length), "Cache-Control": "private, max-age=86400"},
-    )
+) -> dict:
+    return ok(service.download_pdf(session, book_id))
 
 
 @router.put("/{book_id}/progress")
@@ -134,7 +141,7 @@ def put_progress(
     user: UserContext = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> dict:
-    return ok(service.save_progress(session, user.user_id, book_id, body.page, body.offset))
+    return ok(service.save_progress(session, user.user_id, book_id, body.section, body.paragraph, body.page))
 
 
 @router.get("/{book_id}/annotations")

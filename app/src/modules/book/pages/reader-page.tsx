@@ -1,177 +1,160 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Bookmark, BookmarkCheck, ListTree, Loader2, NotebookPen, Type } from 'lucide-react'
-import type { PDFDocumentProxy } from 'pdfjs-dist'
+import { ArrowLeft, Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, ListTree, Loader2, NotebookPen, StickyNote, Type } from 'lucide-react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { addAnnotation, deleteAnnotation, fetchBookPdf, getBook, listAnnotations, retryBook, saveProgress, updateAnnotation } from '@/modules/book/api/book-api'
-import { PdfPage } from '@/modules/book/components/pdf-page'
-import { AnnotationDialog, GotoDialog, NotesPanel, SelectionBar, SettingsDialog } from '@/modules/book/components/reader-panels'
-import type { Annotation, AnnotationInput, HighlightColor, Rect } from '@/modules/book/types/book'
-import { openPdf } from '@/modules/book/utils/pdf'
+import { getErrorMessage } from '@/core/api/api-error'
+import { Files } from '@/core/native/files'
+import { addAnnotation, deleteAnnotation, getBook, getDownload, getSection, listAnnotations, retryBook, saveProgress, updateAnnotation } from '@/modules/book/api/book-api'
+import { AnnotationDialog, type Draft, NotesPanel, SelectionBar, SettingsDialog, TocDialog } from '@/modules/book/components/reader-panels'
+import type { Anchor, Annotation, AnnotationInput, HighlightColor } from '@/modules/book/types/book'
 import {
-  loadLocalProgress,
+  type Block,
+  colorCss,
+  loadLocalPosition,
   loadReaderPrefs,
-  locatePage,
-  pickProgress,
+  offsetWithin,
+  parseSection,
+  pickPosition,
+  type Position,
   READER_THEMES,
-  saveLocalProgress,
-  saveReaderPrefs,
-  stepZoom,
-  toPageRects,
   type ReaderPrefs,
+  saveLocalPosition,
+  saveReaderPrefs,
+  segmentsFor,
 } from '@/modules/book/utils/reader'
 import { queryKeys } from '@/shared/constants/query-keys'
 import { Button } from '@/shared/ui/button'
-import '@/modules/book/components/reader.css'
 
-// Màn đọc sách (QĐ-65): cuộn dọc các trang PDF, chỉ vẽ trang gần màn hình; nhớ vị trí đọc trên máy và máy chủ
-// (đồng bộ điện thoại, web); chọn chữ để tô màu hoặc ghi chú; màu trang giấy ngà, sepia, tối; thu phóng.
+// Màn đọc sách (QĐ-65): đọc bản HTML trích từ PDF theo từng phần (chương), chữ chảy theo khổ màn hình; màu trang
+// trắng, giấy ngà, sepia, tối; cỡ chữ. Vị trí đọc (phần, đoạn) lưu trên máy và máy chủ nên điện thoại và web về
+// cùng chỗ. Chọn chữ để tô màu hoặc ghi chú; ghi chú, highlight, đánh dấu là của riêng tài khoản đang đọc.
 
-const GAP = 12
-const MAX_BASE_WIDTH = 860
 const EMPTY: Annotation[] = []
 
-type Draft = { id?: number; kind: Annotation['kind']; page: number; quote: string | null; note: string | null; color: HighlightColor | null; rects?: Rect[] }
+type Pending = Draft & { anchor?: Anchor }
 
+const Paragraph = memo(function Paragraph({ block, highlights, noted, marked, onMark }: { block: Block; highlights: Annotation[]; noted: boolean; marked: boolean; onMark: (a: Annotation) => void }) {
+  const Tag = block.tag
+  const segments = segmentsFor(block, highlights)
+  const cls = block.tag === 'p' ? 'mb-[0.9em] text-justify [hyphens:auto]' : block.tag === 'h2' ? 'mt-[1.6em] mb-[0.8em] text-[1.35em] font-bold leading-snug' : 'mt-[1.2em] mb-[0.6em] text-[1.12em] font-semibold'
+  return (
+    <Tag data-i={block.i} data-page={block.page} className={`relative ${cls}`}>
+      {marked && <Bookmark className="absolute top-1 -left-5 size-3.5 fill-red-500 text-red-500" aria-label="Đã đánh dấu" />}
+      {segments.map((s, k) =>
+        s.marks.length ? (
+          <mark
+            key={k}
+            onClick={() => onMark(s.marks[s.marks.length - 1])}
+            className="cursor-pointer rounded-[2px] text-inherit"
+            style={{ background: `color-mix(in srgb, ${colorCss(s.marks[s.marks.length - 1].color)} 45%, transparent)` }}
+          >
+            {s.text}
+          </mark>
+        ) : (
+          <span key={k}>{s.text}</span>
+        ),
+      )}
+      {noted && <StickyNote className="ml-1 inline size-3.5 align-baseline opacity-60" aria-label="Có ghi chú" />}
+    </Tag>
+  )
+})
+
+// Đổi tập trong bộ sách là đổi đường dẫn: dựng lại màn từ đầu để không lẫn vị trí của tập trước.
 export function ReaderPage() {
   const bookId = Number(useParams().bookId)
+  return <Reader key={bookId} bookId={bookId} />
+}
+
+function Reader({ bookId }: { bookId: number }) {
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const qc = useQueryClient()
   const bookQuery = useQuery({
     queryKey: queryKeys.book.detail(bookId),
     queryFn: () => getBook(bookId),
-    refetchInterval: (q) => (q.state.data && (q.state.data.status === 'processing' || !q.state.data.file_id) ? 5000 : false),
+    refetchInterval: (q) => (q.state.data?.status === 'processing' ? 5000 : false),
   })
   const notesQuery = useQuery({ queryKey: queryKeys.book.annotations(bookId), queryFn: () => listAnnotations(bookId) })
   const book = bookQuery.data
   const notes = notesQuery.data ?? EMPTY
 
-  const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
-  const [loadPct, setLoadPct] = useState<number | null>(null)
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [baseRatio, setBaseRatio] = useState(1.414)
-  const [ratios, setRatios] = useState<Record<number, number>>({})
-  const [prefs, setPrefs] = useState<ReaderPrefs>(loadReaderPrefs)
-  const scrollRef = useRef<HTMLDivElement>(null)
-  const [view, setView] = useState({ w: 0, h: 0 })
-  const [scrollTop, setScrollTop] = useState(0)
-  const [selection, setSelection] = useState<{ page: number; quote: string; rects: Rect[] } | null>(null)
-  const [draft, setDraft] = useState<Draft | null>(null)
-  const [panel, setPanel] = useState<'notes' | 'goto' | 'settings' | null>(null)
-  const anchor = useRef<{ page: number; offset: number } | null>(null)
-  const restored = useRef(false)
-
-  // Tải tệp PDF (bộ nhớ đệm trước), mở bằng pdf.js.
-  const fileId = book?.file_id
-  const bookRef = useRef(book)
-  useEffect(() => {
-    bookRef.current = book
+  const [seq, setSeq] = useState<number | null>(null)
+  const target = useRef<{ paragraph: number } | null>(null)
+  const sectionQuery = useQuery({
+    queryKey: [...queryKeys.book.detail(bookId), 'section', seq],
+    queryFn: () => getSection(bookId, seq!),
+    enabled: seq !== null && book?.status === 'ready',
+    staleTime: Infinity,
   })
+  const blocks = useMemo(() => (sectionQuery.data ? parseSection(sectionQuery.data.html) : []), [sectionQuery.data])
+  const [prefs, setPrefs] = useState<ReaderPrefs>(loadReaderPrefs)
+  const [selection, setSelection] = useState<{ anchor: Anchor; quote: string } | null>(null)
+  const [draft, setDraft] = useState<Pending | null>(null)
+  const [panel, setPanel] = useState<'notes' | 'toc' | 'settings' | null>(null)
+  const [position, setPosition] = useState<Position | null>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
+
+  // Mở sách: về phần, đoạn đang đọc (máy chủ hoặc máy, lấy bản mới hơn); ?phan=&doan= từ trợ lý hoặc ghi chú.
   useEffect(() => {
-    const current = bookRef.current
-    if (!current || !fileId) return
-    let cancelled = false
-    let opened: PDFDocumentProxy | null = null
-    setLoadError(null)
-    fetchBookPdf(current, (loaded, total) => total && setLoadPct(Math.round((loaded / total) * 100)))
-      .then(openPdf)
-      .then(async (pdf) => {
-        opened = pdf
-        if (cancelled) return
-        const first = await pdf.getPage(1)
-        const v = first.getViewport({ scale: 1 })
-        setBaseRatio(v.height / v.width)
-        setDoc(pdf)
-      })
-      .catch(() => !cancelled && setLoadError('Không mở được sách, kiểm tra mạng rồi thử lại.'))
-    return () => {
-      cancelled = true
-      void opened?.loadingTask.destroy()
-    }
-  }, [bookId, fileId])
+    if (!book || book.status !== 'ready' || seq !== null || !book.sections.length) return
+    const askedPage = Number(params.get('trang'))
+    const fromPage = askedPage ? book.sections.find((s) => s.page_from <= askedPage && askedPage <= s.page_to) : undefined
+    const pos = pickPosition(book.progress, loadLocalPosition(book.id))
+    const start = fromPage ? { section: fromPage.seq, paragraph: fromPage.p_from } : pos ?? { section: book.sections[0].seq, paragraph: book.sections[0].p_from }
+    target.current = { paragraph: start.paragraph }
+    setSeq(book.sections.some((s) => s.seq === start.section) ? start.section : book.sections[0].seq)
+  }, [book, seq, params])
 
-  // Đo khung đọc.
+  // Đoạn đầu tiên còn thấy ở mép trên khung đọc: vị trí đọc hiện tại.
+  const readPosition = useCallback(() => {
+    const el = scrollRef.current
+    if (!el || seq === null) return
+    const top = el.scrollTop + 8
+    const nodes = el.querySelectorAll<HTMLElement>('[data-i]')
+    let found: HTMLElement | null = nodes[0] ?? null
+    for (const n of nodes) {
+      if (n.offsetTop + n.offsetHeight > top) {
+        found = n
+        break
+      }
+    }
+    if (!found) return
+    setPosition({ section: seq, paragraph: Number(found.dataset.i), page: Number(found.dataset.page) || 1 })
+  }, [seq])
+
+  // Phần mới hiện ra: cuộn tới đoạn cần tới (hoặc đầu phần).
   useLayoutEffect(() => {
     const el = scrollRef.current
-    if (!el) return
-    const measure = () => setView({ w: el.clientWidth, h: el.clientHeight })
-    measure()
-    const ro = new ResizeObserver(measure)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [doc])
+    if (!el || !blocks.length) return
+    const want = target.current?.paragraph
+    target.current = null
+    const node = want !== undefined ? el.querySelector<HTMLElement>(`[data-i="${want}"]`) : null
+    el.scrollTop = node ? node.offsetTop - 12 : 0
+    readPosition()
+  }, [blocks, readPosition])
 
-  const pageCount = doc?.numPages ?? 0
-  const pageWidth = Math.max(200, Math.round(Math.min(view.w - 16, MAX_BASE_WIDTH) * prefs.zoom))
-  const layout = useMemo(() => {
-    const heights: number[] = []
-    const tops: number[] = []
-    let y = GAP
-    for (let i = 1; i <= pageCount; i++) {
-      const h = Math.round(pageWidth * (ratios[i] ?? baseRatio))
-      tops.push(y)
-      heights.push(h)
-      y += h + GAP
-    }
-    return { heights, tops, total: y }
-  }, [pageCount, pageWidth, ratios, baseRatio])
-
-  const onSize = useCallback(
-    (page: number, ratio: number) => setRatios((prev) => (Math.abs((prev[page] ?? baseRatio) - ratio) < 0.002 ? prev : { ...prev, [page]: ratio })),
-    [baseRatio],
-  )
-
-  // Về đúng chỗ đang đọc lần đầu; khi đổi thu phóng hoặc khổ trang thì giữ nguyên trang và vị trí trong trang.
-  useLayoutEffect(() => {
-    const el = scrollRef.current
-    if (!el || !doc || !book || !view.w || !layout.tops.length) return
-    if (!restored.current) {
-      const asked = Number(params.get('trang'))
-      anchor.current = asked >= 1 ? { page: Math.min(asked, pageCount), offset: 0 } : pickProgress(book.progress, loadLocalProgress(book.id))
-      restored.current = true
-    }
-    const target = anchor.current
-    if (!target) return
-    const idx = Math.min(Math.max(target.page, 1), pageCount) - 1
-    el.scrollTop = layout.tops[idx] + target.offset * layout.heights[idx] - (target.offset ? 0 : GAP / 2)
-    setScrollTop(el.scrollTop)
-  }, [doc, book?.id, view.w, layout])
-
-  const rafRef = useRef(0)
+  const raf = useRef(0)
   const onScroll = () => {
-    cancelAnimationFrame(rafRef.current)
-    rafRef.current = requestAnimationFrame(() => {
-      const el = scrollRef.current
-      if (!el || !restored.current) return
-      setScrollTop(el.scrollTop)
-      anchor.current = locatePage(layout.tops, layout.heights, el.scrollTop, 0)
-    })
+    cancelAnimationFrame(raf.current)
+    raf.current = requestAnimationFrame(readPosition)
   }
 
-  const current = layout.tops.length ? locatePage(layout.tops, layout.heights, scrollTop, view.h) : { page: 1, offset: 0 }
-  // Vị trí lưu lại tính theo mép trên khung đọc để mở lại đúng chỗ dù màn hình cao thấp khác nhau.
-  const position = layout.tops.length ? locatePage(layout.tops, layout.heights, scrollTop, 0) : { page: 1, offset: 0 }
-  const firstVisible = position.page
-  const lastVisible = layout.tops.length ? locatePage(layout.tops, layout.heights, scrollTop + view.h, 0).page : 1
-
-  const offsetStep = Math.round(position.offset * 50)
-  // Lưu vị trí đọc: ngay trên máy, sau 1,5 giây dừng cuộn thì lên máy chủ.
-  const pending = useRef<{ page: number; offset: number } | null>(null)
+  // Lưu vị trí: ngay trên máy, dừng đọc 1,5 giây thì lên máy chủ.
+  const pending = useRef<Position | null>(null)
   const flush = useCallback(() => {
     const p = pending.current
     if (!p) return
     pending.current = null
-    void saveProgress(bookId, p.page, p.offset).catch(() => undefined)
+    void saveProgress(bookId, p.section, p.paragraph, p.page).catch(() => undefined)
   }, [bookId])
   useEffect(() => {
-    if (!restored.current || !doc) return
-    saveLocalProgress(bookId, position.page, position.offset)
-    pending.current = { page: position.page, offset: position.offset }
+    if (!position) return
+    saveLocalPosition(bookId, position)
+    pending.current = position
     const t = window.setTimeout(flush, 1500)
     return () => window.clearTimeout(t)
-  }, [position.page, offsetStep, doc])
+  }, [position, bookId, flush])
   useEffect(() => {
     const onHide = () => document.visibilityState === 'hidden' && flush()
     document.addEventListener('visibilitychange', onHide)
@@ -182,21 +165,31 @@ export function ReaderPage() {
     }
   }, [flush, qc])
 
-  // Chọn chữ trên lớp chữ của trang: hiện thanh tô màu.
+  // Chọn chữ trong nội dung sách: hiện thanh tô màu.
   useEffect(() => {
     let timer = 0
     const read = () => {
       const sel = document.getSelection()
-      if (!sel || sel.isCollapsed || !sel.rangeCount) return setSelection(null)
+      const root = scrollRef.current
+      if (!sel || sel.isCollapsed || !sel.rangeCount || !root || seq === null) return setSelection(null)
       const range = sel.getRangeAt(0)
-      const node = range.startContainer
-      const start = node instanceof Element ? node : node.parentElement
-      const pageEl = start?.closest<HTMLElement>('.book-page')
-      if (!pageEl || !scrollRef.current?.contains(pageEl)) return setSelection(null)
-      const rects = toPageRects([...range.getClientRects()], pageEl.getBoundingClientRect())
+      const el = (n: Node) => (n instanceof Element ? n : n.parentElement)?.closest<HTMLElement>('[data-i]') ?? null
+      const startEl = el(range.startContainer)
+      const endEl = el(range.endContainer)
+      if (!startEl || !endEl || !root.contains(startEl) || !root.contains(endEl)) return setSelection(null)
       const quote = sel.toString().replace(/\s+/g, ' ').trim()
-      if (!rects.length || !quote) return setSelection(null)
-      setSelection({ page: Number(pageEl.dataset.page), quote: quote.slice(0, 2000), rects })
+      if (!quote) return setSelection(null)
+      setSelection({
+        quote: quote.slice(0, 2000),
+        anchor: {
+          section: seq,
+          start_p: Number(startEl.dataset.i),
+          start_off: offsetWithin(startEl, range.startContainer, range.startOffset),
+          end_p: Number(endEl.dataset.i),
+          end_off: offsetWithin(endEl, range.endContainer, range.endOffset),
+          page: Number(startEl.dataset.page) || 1,
+        },
+      })
     }
     const onChange = () => {
       window.clearTimeout(timer)
@@ -207,12 +200,13 @@ export function ReaderPage() {
       window.clearTimeout(timer)
       document.removeEventListener('selectionchange', onChange)
     }
-  }, [])
+  }, [seq])
 
   const setNotes = (fn: (items: Annotation[]) => Annotation[]) => qc.setQueryData<Annotation[]>(queryKeys.book.annotations(bookId), (old) => fn(old ?? []))
+  const sortNotes = (items: Annotation[]) => [...items].sort((x, y) => x.start_p - y.start_p || x.start_off - y.start_off || x.id - y.id)
   const addMutation = useMutation({
     mutationFn: (body: AnnotationInput) => addAnnotation(bookId, body),
-    onSuccess: (a) => setNotes((items) => [...items.filter((x) => x.id !== a.id), a].sort((x, y) => x.page - y.page || x.id - y.id)),
+    onSuccess: (a) => setNotes((items) => sortNotes([...items.filter((x) => x.id !== a.id), a])),
     onError: (e: Error) => toast.error(e.message),
   })
   const updateMutation = useMutation({
@@ -232,42 +226,58 @@ export function ReaderPage() {
   }
   const highlight = (color: HighlightColor) => {
     if (!selection) return
-    addMutation.mutate({ kind: 'highlight', page: selection.page, color, quote: selection.quote, rects: selection.rects })
+    addMutation.mutate({ kind: 'highlight', ...selection.anchor, color, quote: selection.quote })
     clearSelection()
   }
 
-  const byPage = useMemo(() => {
+  const inSection = useMemo(() => notes.filter((a) => a.section === seq), [notes, seq])
+  const highlights = useMemo(() => inSection.filter((a) => a.kind === 'highlight'), [inSection])
+  const notedParagraphs = useMemo(() => new Set(inSection.filter((a) => a.note).map((a) => a.end_p)), [inSection])
+  const marked = useMemo(() => new Set(inSection.filter((a) => a.kind === 'bookmark').map((a) => a.start_p)), [inSection])
+  const byParagraph = useMemo(() => {
     const map = new Map<number, Annotation[]>()
-    for (const a of notes) if (a.kind === 'highlight') map.set(a.page, [...(map.get(a.page) ?? []), a])
+    for (const b of blocks) {
+      const list = highlights.filter((a) => a.start_p <= b.i && b.i <= a.end_p)
+      if (list.length) map.set(b.i, list)
+    }
     return map
-  }, [notes])
-  const bookmarks = useMemo(() => new Set(notes.filter((a) => a.kind === 'bookmark').map((a) => a.page)), [notes])
-  const currentBookmark = notes.find((a) => a.kind === 'bookmark' && a.page === current.page)
+  }, [blocks, highlights])
+  const currentBookmark = position ? notes.find((a) => a.kind === 'bookmark' && a.start_p === position.paragraph) : undefined
 
-  // Bấm vào đoạn đã tô: mở ghi chú của đoạn đó.
-  const onPageClick = (e: React.MouseEvent) => {
-    if (document.getSelection()?.isCollapsed === false) return
-    const pageEl = (e.target as HTMLElement).closest<HTMLElement>('.book-page')
-    if (!pageEl) return
-    const box = pageEl.getBoundingClientRect()
-    const x = (e.clientX - box.left) / box.width
-    const y = (e.clientY - box.top) / box.height
-    const hit = (byPage.get(Number(pageEl.dataset.page)) ?? []).find((a) => a.rects.some(([rx, ry, rw, rh]) => x >= rx && x <= rx + rw && y >= ry - 0.004 && y <= ry + rh + 0.004))
-    if (hit) setDraft(hit)
-  }
+  const sections = book?.sections ?? []
+  const sectionIdx = sections.findIndex((s) => s.seq === seq)
+  const prev = sectionIdx > 0 ? sections[sectionIdx - 1] : null
+  const next = sectionIdx >= 0 && sectionIdx < sections.length - 1 ? sections[sectionIdx + 1] : null
 
-  const jump = (page: number) => {
-    const el = scrollRef.current
+  // Đọc gần hết phần: tải sẵn phần sau.
+  useEffect(() => {
+    if (next) void qc.prefetchQuery({ queryKey: [...queryKeys.book.detail(bookId), 'section', next.seq], queryFn: () => getSection(bookId, next.seq), staleTime: Infinity })
+  }, [next, bookId, qc])
+
+  const goSection = (s: number, paragraph?: number) => {
     setPanel(null)
-    if (!el || !layout.tops.length) return
-    const idx = Math.min(Math.max(page, 1), pageCount) - 1
-    anchor.current = { page: idx + 1, offset: 0 }
-    el.scrollTop = layout.tops[idx] - GAP / 2
+    clearSelection()
+    if (s === seq) {
+      const node = paragraph !== undefined ? scrollRef.current?.querySelector<HTMLElement>(`[data-i="${paragraph}"]`) : null
+      if (scrollRef.current) scrollRef.current.scrollTop = node ? node.offsetTop - 12 : 0
+      return
+    }
+    target.current = paragraph !== undefined ? { paragraph } : null
+    setSeq(s)
   }
 
-  const updatePrefs = (next: Partial<ReaderPrefs>) =>
+  const download = async () => {
+    try {
+      const { url, name } = await getDownload(bookId)
+      await Files.open({ url, name: name || 'sach.pdf', mime: 'application/pdf' })
+    } catch (error) {
+      toast.error(getErrorMessage(error))
+    }
+  }
+
+  const updatePrefs = (change: Partial<ReaderPrefs>) =>
     setPrefs((p) => {
-      const merged = { ...p, ...next }
+      const merged = { ...p, ...change }
       saveReaderPrefs(merged)
       return merged
     })
@@ -275,42 +285,46 @@ export function ReaderPage() {
   const theme = READER_THEMES.find((t) => t.value === prefs.theme) ?? READER_THEMES[1]
   const goBack = () => (window.history.length > 1 ? navigate(-1) : navigate('/sach'))
 
-  let body: React.ReactNode = null
-  if (bookQuery.isError) body = <Status text="Không tìm thấy sách này." />
-  else if (!book) body = <Status spin text="Đang mở sách..." />
-  else if (!book.file_id && book.status === 'failed')
-    body = (
-      <Status text="Không tải được sách từ nguồn.">
-        <Button size="sm" onClick={() => retryBook(book.id).then(() => bookQuery.refetch())}>
-          Thử lại
-        </Button>
+  let status: React.ReactNode = null
+  if (bookQuery.isError) status = <Status text="Không tìm thấy sách này." />
+  else if (!book) status = <Status spin text="Đang mở sách..." />
+  else if (book.status === 'processing')
+    status = <Status spin text={book.scanned_pages && book.page_count ? `Đang đọc chữ trong sách: ${book.scanned_pages}/${book.page_count} trang` : 'Đang chuẩn bị sách...'} />
+  else if (book.status === 'failed' || !sections.length)
+    status = (
+      <Status text="Chưa đọc được chữ trong sách này.">
+        {book.can_edit && (
+          <Button size="sm" onClick={() => retryBook(book.id).then(() => bookQuery.refetch())}>
+            Thử lại
+          </Button>
+        )}
       </Status>
     )
-  else if (!book.file_id) body = <Status spin text="Trợ lý đang tải sách về, chờ chút..." />
-  else if (loadError) body = <Status text={loadError} />
-  else if (!doc) body = <Status spin text={loadPct !== null ? `Đang tải sách ${loadPct}%` : 'Đang mở sách...'} />
+  else if (sectionQuery.isError) status = <Status text="Không tải được phần này, kiểm tra mạng rồi thử lại." />
+  else if (!blocks.length) status = <Status spin text="Đang tải..." />
 
+  const current = sections[sectionIdx]
   return (
-    <div className="book-reader flex h-dvh flex-col" data-theme={prefs.theme} style={{ background: theme.app, ['--page-bg' as string]: theme.page }}>
-      <header className="z-20 flex shrink-0 items-center gap-1 border-b bg-background px-2 pt-[max(env(safe-area-inset-top),0.5rem)] pb-2">
+    <div className="flex h-dvh flex-col" style={{ background: theme.bg, color: theme.fg }}>
+      <header className="z-20 flex shrink-0 items-center gap-1 border-b bg-background px-2 pt-[max(env(safe-area-inset-top),0.5rem)] pb-2 text-foreground">
         <Button size="icon" variant="ghost" aria-label="Quay lại" onClick={goBack}>
           <ArrowLeft />
         </Button>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{book?.title ?? 'Sách'}</p>
-          {book?.author && <p className="truncate text-xs text-muted-foreground">{book.author}</p>}
+          <p className="truncate text-xs text-muted-foreground">{current?.title ?? book?.authors.map((a) => a.name).join(', ')}</p>
         </div>
-        {doc && (
+        {book?.status === 'ready' && (
           <>
             <Button
               size="icon"
               variant="ghost"
-              aria-label={currentBookmark ? 'Bỏ đánh dấu trang' : 'Đánh dấu trang'}
-              onClick={() => (currentBookmark ? deleteMutation.mutate(currentBookmark) : addMutation.mutate({ kind: 'bookmark', page: current.page }))}
+              aria-label={currentBookmark ? 'Bỏ đánh dấu' : 'Đánh dấu chỗ này'}
+              onClick={() => (currentBookmark ? deleteMutation.mutate(currentBookmark) : position && addMutation.mutate({ kind: 'bookmark', section: position.section, start_p: position.paragraph, page: position.page }))}
             >
               {currentBookmark ? <BookmarkCheck className="text-red-500" /> : <Bookmark />}
             </Button>
-            <Button size="icon" variant="ghost" aria-label="Mục lục, đi tới trang" onClick={() => setPanel('goto')}>
+            <Button size="icon" variant="ghost" aria-label="Mục lục" onClick={() => setPanel('toc')}>
               <ListTree />
             </Button>
             <Button size="icon" variant="ghost" aria-label="Ghi chú và highlight" onClick={() => setPanel('notes')}>
@@ -322,39 +336,47 @@ export function ReaderPage() {
           </>
         )}
       </header>
-      {body ?? (
-        <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto overscroll-contain" onScroll={onScroll} onClick={onPageClick}>
-          <div className="flex flex-col items-center px-2" style={{ minWidth: pageWidth + 16, gap: GAP, paddingTop: GAP, paddingBottom: GAP }}>
-            {layout.heights.map((h, i) => (
-              <PdfPage
-                key={i + 1}
-                doc={doc!}
-                pageNumber={i + 1}
-                width={pageWidth}
-                height={h}
-                active={i + 1 >= firstVisible - 1 && i + 1 <= lastVisible + 2}
-                highlights={byPage.get(i + 1) ?? EMPTY}
-                bookmarked={bookmarks.has(i + 1)}
-                onSize={onSize}
-              />
+      {status ?? (
+        <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain" onScroll={onScroll}>
+          <article
+            className="mx-auto max-w-[40rem] px-6 pt-6 pb-28"
+            style={{ fontSize: prefs.fontSize, lineHeight: 1.7, fontFamily: prefs.serif ? "'Noto Serif', 'Times New Roman', 'Liberation Serif', serif" : undefined }}
+          >
+            {prev && (
+              <button type="button" className="mb-6 flex w-full items-center gap-1 text-left text-sm" style={{ color: theme.muted }} onClick={() => goSection(prev.seq)}>
+                <ChevronLeft className="size-4 shrink-0" /> <span className="truncate">{prev.title}</span>
+              </button>
+            )}
+            {blocks.map((b) => (
+              <Paragraph key={b.i} block={b} highlights={byParagraph.get(b.i) ?? EMPTY} noted={notedParagraphs.has(b.i)} marked={marked.has(b.i)} onMark={(a) => setDraft(a)} />
             ))}
-          </div>
+            {next ? (
+              <Button variant="outline" className="mt-8 h-auto w-full justify-between py-3 whitespace-normal" onClick={() => goSection(next.seq)}>
+                <span className="text-left">Phần sau: {next.title}</span>
+                <ChevronRight />
+              </Button>
+            ) : (
+              <p className="mt-10 text-center text-sm" style={{ color: theme.muted }}>
+                Hết sách
+              </p>
+            )}
+          </article>
         </div>
       )}
-      {doc && !selection && (
+      {position && !selection && book?.page_count && (
         <button
           type="button"
-          onClick={() => setPanel('goto')}
+          onClick={() => setPanel('toc')}
           className="fixed bottom-[max(env(safe-area-inset-bottom),0.75rem)] left-1/2 z-20 -translate-x-1/2 rounded-full bg-black/65 px-3 py-1 text-xs text-white"
         >
-          {current.page} / {pageCount}
+          Trang {position.page} / {book.page_count}
         </button>
       )}
       {selection && (
         <SelectionBar
           onHighlight={highlight}
           onNote={() => {
-            setDraft({ kind: 'highlight', page: selection.page, quote: selection.quote, note: '', color: 'yellow', rects: selection.rects })
+            setDraft({ kind: 'highlight', page: selection.anchor.page, quote: selection.quote, note: '', color: 'yellow', anchor: selection.anchor })
             clearSelection()
           }}
           onCancel={clearSelection}
@@ -362,21 +384,20 @@ export function ReaderPage() {
       )}
       {draft && (
         <AnnotationDialog
-          key={draft.id ?? `new-${draft.page}`}
-          open
-          annotation={draft}
-          title={draft.id ? (draft.kind === 'note' ? 'Ghi chú' : 'Đoạn đã tô') : draft.kind === 'note' ? 'Ghi chú trang' : 'Tô và ghi chú'}
+          key={draft.id ?? 'new'}
+          draft={draft}
+          title={draft.id ? (draft.kind === 'note' ? 'Ghi chú' : 'Đoạn đã tô') : 'Tô và ghi chú'}
           onClose={() => setDraft(null)}
           onSave={(note, color) => {
             if (draft.id) updateMutation.mutate({ id: draft.id, note, color })
-            else addMutation.mutate({ kind: draft.kind, page: draft.page, quote: draft.quote, note: note || null, color: draft.kind === 'highlight' ? color : null, rects: draft.rects ?? null })
+            else if (draft.anchor) addMutation.mutate({ kind: draft.kind, ...draft.anchor, quote: draft.quote, note: note || null, color })
             setDraft(null)
           }}
           onDelete={
             draft.id
               ? () => {
-                  const target = notes.find((a) => a.id === draft.id)
-                  if (target) deleteMutation.mutate(target)
+                  const found = notes.find((a) => a.id === draft.id)
+                  if (found) deleteMutation.mutate(found)
                   setDraft(null)
                 }
               : undefined
@@ -387,33 +408,35 @@ export function ReaderPage() {
         open={panel === 'notes'}
         onClose={() => setPanel(null)}
         items={notes}
-        onJump={jump}
+        onJump={(a) => goSection(a.section, a.start_p)}
         onEdit={(a) => {
           setPanel(null)
           setDraft(a)
         }}
         onDelete={(a) => deleteMutation.mutate(a)}
-        onAddNote={() => {
-          setPanel(null)
-          setDraft({ kind: 'note', page: current.page, quote: null, note: '', color: null })
-        }}
       />
-      {panel === 'goto' && <GotoDialog open onClose={() => setPanel(null)} pageCount={pageCount} current={current.page} outline={bookQuery.data?.outline ?? []} onJump={jump} />}
-      <SettingsDialog
-        open={panel === 'settings'}
-        onClose={() => setPanel(null)}
-        theme={prefs.theme}
-        zoom={prefs.zoom}
-        onTheme={(t) => updatePrefs({ theme: t })}
-        onZoom={(dir) => updatePrefs({ zoom: dir === 0 ? 1 : stepZoom(prefs.zoom, dir) })}
-      />
+      {book && panel === 'toc' && (
+        <TocDialog
+          open
+          onClose={() => setPanel(null)}
+          book={book}
+          current={seq ?? 0}
+          onSection={(s) => goSection(s)}
+          onVolume={(id) => {
+            setPanel(null)
+            navigate(`/sach/${id}`, { replace: true })
+          }}
+          onDownload={() => void download()}
+        />
+      )}
+      <SettingsDialog open={panel === 'settings'} onClose={() => setPanel(null)} prefs={prefs} onChange={updatePrefs} />
     </div>
   )
 }
 
 function Status({ text, spin, children }: { text: string; spin?: boolean; children?: React.ReactNode }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-sm text-muted-foreground">
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-sm opacity-80">
       {spin && <Loader2 className="size-6 animate-spin" />}
       <p>{text}</p>
       {children}
