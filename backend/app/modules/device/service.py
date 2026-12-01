@@ -122,7 +122,8 @@ def heartbeat(session: Session, user_id: int, device_id: int, data: dict) -> dic
 # ---------- Bản APK (releases/latest.json do CI ghi, 50 mục 3.7) ----------
 
 _cache_lock = threading.Lock()
-_cache: dict = {"at": 0.0, "value": None}
+# Mốc -vô cực: chưa đọc lần nào. Không dùng 0 vì máy mới khởi động chưa đủ 5 phút thì 0 vẫn bị coi là còn hạn.
+_cache: dict = {"at": float("-inf"), "value": None}
 
 
 def latest_release() -> dict | None:
@@ -146,7 +147,7 @@ def latest_release() -> dict | None:
 
 def reset_release_cache() -> None:
     with _cache_lock:
-        _cache.update(at=0.0, value=None)
+        _cache.update(at=float("-inf"), value=None)
 
 
 def min_supported_version_code() -> int | None:
