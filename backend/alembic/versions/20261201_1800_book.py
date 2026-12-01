@@ -38,7 +38,9 @@ def upgrade() -> None:
         f"CHECK (purpose IN ({OLD_AI},'book_metadata','book_summary'))"
     )
     op.execute("ALTER TABLE tab_file DROP CONSTRAINT ck_tab_file_purpose")
-    op.execute(f"ALTER TABLE tab_file ADD CONSTRAINT ck_tab_file_purpose CHECK (purpose IN ({OLD_FILE},'book'))")
+    op.execute(
+        f"ALTER TABLE tab_file ADD CONSTRAINT ck_tab_file_purpose CHECK (purpose IN ({OLD_FILE},'book'))"
+    )
 
     op.create_table(
         "tab_book_author",
@@ -52,17 +54,26 @@ def upgrade() -> None:
         "tab_book_series",
         sa.Column("id", sa.BigInteger(), primary_key=True, autoincrement=True),
         sa.Column("title", sa.Text(), nullable=False),
-        sa.Column("uploaded_by", sa.BigInteger(), sa.ForeignKey("tab_user.id", ondelete="SET NULL"), nullable=True),
+        sa.Column(
+            "uploaded_by", sa.BigInteger(), sa.ForeignKey("tab_user.id", ondelete="SET NULL"), nullable=True
+        ),
         sa.Column("deleted_at", sa.DateTime(timezone=True), nullable=True),
         *_ts(),
     )
     op.create_table(
         "tab_book",
         sa.Column("id", sa.BigInteger(), primary_key=True, autoincrement=True),
-        sa.Column("uploaded_by", sa.BigInteger(), sa.ForeignKey("tab_user.id", ondelete="SET NULL"), nullable=True),
-        sa.Column("file_id", sa.BigInteger(), sa.ForeignKey("tab_file.id", ondelete="SET NULL"), nullable=True),
         sa.Column(
-            "series_id", sa.BigInteger(), sa.ForeignKey("tab_book_series.id", ondelete="CASCADE"), nullable=True
+            "uploaded_by", sa.BigInteger(), sa.ForeignKey("tab_user.id", ondelete="SET NULL"), nullable=True
+        ),
+        sa.Column(
+            "file_id", sa.BigInteger(), sa.ForeignKey("tab_file.id", ondelete="SET NULL"), nullable=True
+        ),
+        sa.Column(
+            "series_id",
+            sa.BigInteger(),
+            sa.ForeignKey("tab_book_series.id", ondelete="CASCADE"),
+            nullable=True,
         ),
         sa.Column("volume_no", sa.Integer(), nullable=True),
         sa.Column("page_start", sa.Integer(), nullable=True),
@@ -94,14 +105,22 @@ def upgrade() -> None:
     op.create_index("ix_tab_book_uploaded_by", "tab_book", ["uploaded_by"])
     op.create_index("ix_tab_book_series", "tab_book", ["series_id", "volume_no"])
     op.create_index(
-        "ix_tab_book_live", "tab_book", [sa.text("updated_at DESC")], postgresql_where=sa.text("deleted_at IS NULL")
+        "ix_tab_book_live",
+        "tab_book",
+        [sa.text("updated_at DESC")],
+        postgresql_where=sa.text("deleted_at IS NULL"),
     )
 
     op.create_table(
         "tab_book_author_link",
-        sa.Column("book_id", sa.BigInteger(), sa.ForeignKey("tab_book.id", ondelete="CASCADE"), primary_key=True),
         sa.Column(
-            "author_id", sa.BigInteger(), sa.ForeignKey("tab_book_author.id", ondelete="CASCADE"), primary_key=True
+            "book_id", sa.BigInteger(), sa.ForeignKey("tab_book.id", ondelete="CASCADE"), primary_key=True
+        ),
+        sa.Column(
+            "author_id",
+            sa.BigInteger(),
+            sa.ForeignKey("tab_book_author.id", ondelete="CASCADE"),
+            primary_key=True,
         ),
         sa.Column("seq", sa.Integer(), server_default="0", nullable=False),
     )
@@ -109,7 +128,9 @@ def upgrade() -> None:
 
     op.create_table(
         "tab_book_page",
-        sa.Column("book_id", sa.BigInteger(), sa.ForeignKey("tab_book.id", ondelete="CASCADE"), primary_key=True),
+        sa.Column(
+            "book_id", sa.BigInteger(), sa.ForeignKey("tab_book.id", ondelete="CASCADE"), primary_key=True
+        ),
         sa.Column("page_no", sa.Integer(), primary_key=True),
         sa.Column("content", sa.Text(), nullable=False),
         sa.Column(
@@ -123,7 +144,9 @@ def upgrade() -> None:
 
     op.create_table(
         "tab_book_section",
-        sa.Column("book_id", sa.BigInteger(), sa.ForeignKey("tab_book.id", ondelete="CASCADE"), primary_key=True),
+        sa.Column(
+            "book_id", sa.BigInteger(), sa.ForeignKey("tab_book.id", ondelete="CASCADE"), primary_key=True
+        ),
         sa.Column("seq", sa.Integer(), primary_key=True),
         sa.Column("title", sa.Text(), nullable=False),
         sa.Column("page_from", sa.Integer(), nullable=False),
@@ -136,15 +159,21 @@ def upgrade() -> None:
 
     op.create_table(
         "tab_book_scan",
-        sa.Column("book_id", sa.BigInteger(), sa.ForeignKey("tab_book.id", ondelete="CASCADE"), primary_key=True),
+        sa.Column(
+            "book_id", sa.BigInteger(), sa.ForeignKey("tab_book.id", ondelete="CASCADE"), primary_key=True
+        ),
         sa.Column("page_no", sa.Integer(), primary_key=True),
         sa.Column("data", postgresql.JSONB(), nullable=False),
     )
 
     op.create_table(
         "tab_book_progress",
-        sa.Column("user_id", sa.BigInteger(), sa.ForeignKey("tab_user.id", ondelete="CASCADE"), primary_key=True),
-        sa.Column("book_id", sa.BigInteger(), sa.ForeignKey("tab_book.id", ondelete="CASCADE"), primary_key=True),
+        sa.Column(
+            "user_id", sa.BigInteger(), sa.ForeignKey("tab_user.id", ondelete="CASCADE"), primary_key=True
+        ),
+        sa.Column(
+            "book_id", sa.BigInteger(), sa.ForeignKey("tab_book.id", ondelete="CASCADE"), primary_key=True
+        ),
         sa.Column("section_seq", sa.Integer(), nullable=False),
         sa.Column("paragraph", sa.Integer(), nullable=False),
         sa.Column("page", sa.Integer(), nullable=False),
@@ -155,8 +184,12 @@ def upgrade() -> None:
     op.create_table(
         "tab_book_annotation",
         sa.Column("id", sa.BigInteger(), primary_key=True, autoincrement=True),
-        sa.Column("user_id", sa.BigInteger(), sa.ForeignKey("tab_user.id", ondelete="CASCADE"), nullable=False),
-        sa.Column("book_id", sa.BigInteger(), sa.ForeignKey("tab_book.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "user_id", sa.BigInteger(), sa.ForeignKey("tab_user.id", ondelete="CASCADE"), nullable=False
+        ),
+        sa.Column(
+            "book_id", sa.BigInteger(), sa.ForeignKey("tab_book.id", ondelete="CASCADE"), nullable=False
+        ),
         sa.Column("kind", sa.Text(), nullable=False),
         sa.Column("section_seq", sa.Integer(), nullable=False),
         sa.Column("start_p", sa.Integer(), nullable=False),
