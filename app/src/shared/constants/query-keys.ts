@@ -80,6 +80,7 @@ export const queryKeys = {
     portfolio: ['stock', 'portfolio'] as const,
     trades: ['stock', 'trades'] as const,
     cash: ['stock', 'cash'] as const,
+    alerts: (status: string, symbol: string) => ['stock', 'alerts', status, symbol] as const,
   },
   inbox: {
     all: ['inbox'] as const,

@@ -1,7 +1,8 @@
 """API màn Chứng khoán. Chỉ chủ tài khoản gọi được (`core.accounts.OWNER_ONLY_PREFIXES`).
 
 `/stock/overview` và `/stock/symbols/{symbol}` luôn 200 kèm thẻ `{status: ok|disabled|error, message, data}` để màn
-hình không chết khi dịch vụ bot giả lập hỏng. Các đường còn lại là sổ thật và tín hiệu trong DB của trợ lý.
+hình không chết khi dịch vụ bot giả lập hỏng. Các đường còn lại là sổ thật, tín hiệu và mốc canh giá trong DB
+của trợ lý. Mốc canh giá chỉ để trợ lý báo khi giá chạm, không đặt lệnh.
 """
 
 from typing import Literal
@@ -20,9 +21,12 @@ router = APIRouter()
 
 Side = Literal["buy", "sell"]
 SignalFilter = Literal["new", "followed", "skipped", "expired", "all"]
+AlertFilter = Literal["active", "triggered", "cancelled", "all"]
 
 
-class FollowIn(BaseModel):
+class FillIn(BaseModel):
+    """Phần chung của một lệnh đã khớp: số cổ phiếu, giá, phí, lúc khớp, ghi chú."""
+
     model_config = ConfigDict(extra="forbid")
     shares: int = Field(gt=0, le=service.MAX_SHARES)
     price_vnd: int = Field(gt=0, le=service.MAX_PRICE_VND)
@@ -31,9 +35,24 @@ class FollowIn(BaseModel):
     note: str | None = Field(default=None, max_length=service.NOTE_MAX)
 
 
-class TradeIn(FollowIn):
+class FollowIn(FillIn):
+    # Tín hiệu mua có mốc bán của bot: đặt luôn ba mốc canh giá tính trên giá khớp thật.
+    create_alerts: bool = True
+
+
+class TradeIn(FillIn):
     symbol: str = Field(min_length=2, max_length=10)
     side: Side
+
+
+class AlertIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    symbol: str = Field(min_length=2, max_length=10)
+    kind: Literal["stop_loss", "take_profit", "trailing"]
+    price_vnd: int | None = Field(default=None, gt=0, le=service.MAX_PRICE_VND)
+    start_price_vnd: int | None = Field(default=None, gt=0, le=service.MAX_PRICE_VND)
+    trail_pct: float | None = None
+    note: str | None = Field(default=None, max_length=service.NOTE_MAX)
 
 
 class CashIn(BaseModel):
@@ -83,6 +102,33 @@ def skip_signal(
     signal_id: int, user: UserContext = Depends(get_current_user), session: Session = Depends(get_session)
 ) -> dict:
     return ok(service.skip_signal(session, user, signal_id))
+
+
+@router.get("/stock/alerts")
+def list_alerts(
+    status: AlertFilter = "active",
+    symbol: str | None = None,
+    limit: int = Query(default=100, ge=1, le=200),
+    user: UserContext = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> dict:
+    return ok(
+        {"items": service.list_alerts(session, user, status=status, symbol=symbol or None, limit=limit)}
+    )
+
+
+@router.post("/stock/alerts", status_code=201)
+def create_alert(
+    body: AlertIn, user: UserContext = Depends(get_current_user), session: Session = Depends(get_session)
+) -> dict:
+    return ok(service.create_alert(session, user, body.model_dump()))
+
+
+@router.delete("/stock/alerts/{alert_id}")
+def delete_alert(
+    alert_id: int, user: UserContext = Depends(get_current_user), session: Session = Depends(get_session)
+) -> dict:
+    return ok({"deleted": service.delete_alert(session, user, alert_id)})
 
 
 @router.get("/stock/portfolio")

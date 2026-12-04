@@ -159,6 +159,41 @@ describe('thẻ tín hiệu', () => {
     expect(screen.queryByText(/Bot lãi|Bot lỗ/)).toBeNull()
   })
 
+  it('Đã làm theo tín hiệu mua: mặc định đặt mốc canh giá theo mốc bán của bot, ba mốc tính trên giá người dùng nhập', async () => {
+    renderCard()
+    fireEvent.click(screen.getByRole('button', { name: 'Đã làm theo' }))
+    const toggle = screen.getByRole('checkbox', { name: 'Đặt mốc canh giá theo mốc bán của bot' })
+    expect(toggle).toBeChecked()
+    expect(screen.getByText(/Trợ lý chỉ báo khi giá chạm mốc, không tự bán\./)).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Giá khớp (đ)'), { target: { value: '46.9' } })
+    const levels = screen.getByTestId('trade-alert-levels').textContent
+    expect(levels).toContain('Dừng lỗ43.617 đ (-7%)')
+    expect(levels).toContain('Chốt lời53.935 đ (+15%)')
+    expect(levels).toContain('Bám đỉnhtừ 50.652 đ (+8%), rơi 7% từ đỉnh thì báo')
+    fireEvent.click(screen.getByRole('button', { name: 'Ghi vào sổ' }))
+    await waitFor(() => expect(followSignal).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(followSignal).mock.calls[0][1]).toMatchObject({ price_vnd: 46900, create_alerts: true })
+  })
+
+  it('Đã làm theo: tắt ô đặt mốc thì gửi create_alerts false và ẩn ba mốc', async () => {
+    renderCard()
+    fireEvent.click(screen.getByRole('button', { name: 'Đã làm theo' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Đặt mốc canh giá theo mốc bán của bot' }))
+    expect(screen.queryByTestId('trade-alert-levels')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Ghi vào sổ' }))
+    await waitFor(() => expect(followSignal).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(followSignal).mock.calls[0][1]).toMatchObject({ create_alerts: false })
+  })
+
+  it('Đã làm theo tín hiệu bán: không có ô đặt mốc, không gửi create_alerts', async () => {
+    renderCard({ ...signal, side: 'sell', levels: null })
+    fireEvent.click(screen.getByRole('button', { name: 'Đã làm theo' }))
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Ghi vào sổ' }))
+    await waitFor(() => expect(followSignal).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(followSignal).mock.calls[0][1]).not.toHaveProperty('create_alerts')
+  })
+
   it('Đã làm theo: nhập sai thì báo lỗi, không gọi máy chủ', () => {
     renderCard()
     fireEvent.click(screen.getByRole('button', { name: 'Đã làm theo' }))

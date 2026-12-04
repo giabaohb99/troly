@@ -78,4 +78,8 @@ def build_jobs() -> list[Job]:
         jobs.append(
             Job("poll_stock_signals", 7401, Every(timedelta(minutes=2)), stock_jobs.poll_stock_signals)
         )
+        # Mốc canh giá người dùng đặt (dừng lỗ, chốt lời, bám đỉnh): giá chạm mốc thì báo vào chat.
+        jobs.append(
+            Job("check_stock_alerts", 7402, Every(timedelta(minutes=2)), stock_jobs.check_stock_alerts)
+        )
     return jobs

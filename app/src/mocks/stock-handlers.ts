@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw'
-import type { BoardRow, Bot, Candle, Cash, Guard, Holding, Portfolio, Signal, SymbolDetail, Trade } from '@/modules/stock/types/stock'
+import type { Alert, AlertKind, BoardRow, Bot, Candle, Cash, Guard, Holding, Portfolio, Signal, SymbolDetail, Trade } from '@/modules/stock/types/stock'
 
 // API giả cho màn Chứng khoán (`npm run dev:mock`). Mọi con số ở đây là số bịa cho đủ hình màn, không phải giá thật.
 // localStorage troly.mock.stock = "error" hoặc "disabled" để xem thẻ trạng thái khi dịch vụ bot hỏng hoặc chưa bật.
@@ -183,6 +183,70 @@ const signals: Signal[] = [
   signal(302, 'bat-day', 'BID', 'buy', null, null, 'điểm 0.20. 30% tài sản', 3 * 24 * 60, { status: 'expired' }),
 ]
 
+// Mốc canh giá giả: MWG có dừng lỗ và chốt lời (đặt kèm khi làm theo tín hiệu 304), VCB có mốc bám đỉnh đang bám,
+// SSI có mốc cho mã chưa giữ, HPG có một mốc dừng lỗ đã chạm 40 phút trước.
+function alertRow(id: number, symbol: string, kind: AlertKind, extra: Partial<Alert>): Alert {
+  return {
+    id,
+    symbol,
+    kind,
+    price_vnd: null,
+    start_price_vnd: null,
+    trail_pct: null,
+    peak_price_vnd: null,
+    trigger_price_vnd: null,
+    status: 'active',
+    triggered_at: null,
+    triggered_price_vnd: null,
+    signal_id: null,
+    note: null,
+    created_at: iso(26 * 60),
+    ...extra,
+  }
+}
+
+const alerts: Alert[] = [
+  alertRow(601, 'MWG', 'stop_loss', { price_vnd: 62_800, signal_id: 304 }),
+  alertRow(602, 'MWG', 'take_profit', { price_vnd: 73_000, signal_id: 304 }),
+  alertRow(603, 'VCB', 'trailing', { start_price_vnd: 48_000, trail_pct: 6, peak_price_vnd: 50_400 }),
+  alertRow(604, 'SSI', 'take_profit', { price_vnd: 21_500, note: 'Canh giá cho mã chưa giữ' }),
+  alertRow(605, 'HPG', 'stop_loss', { price_vnd: 18_700, status: 'triggered', triggered_at: iso(40), triggered_price_vnd: 18_650, created_at: iso(3 * 24 * 60) }),
+]
+
+// Như việc nền của máy chủ: cập nhật đỉnh của mốc bám đỉnh, mốc nào chạm thì chuyển sang đã chạm. Trả mốc kèm mức sẽ báo.
+function checkAlerts(): Alert[] {
+  for (const alert of alerts) {
+    if (alert.status !== 'active') continue
+    const price = priceOf(alert.symbol)
+    if (!price) continue
+    let hit = false
+    if (alert.kind === 'trailing' && alert.start_price_vnd && alert.trail_pct) {
+      alert.peak_price_vnd = Math.max(alert.peak_price_vnd ?? 0, price)
+      const tracking = alert.peak_price_vnd >= alert.start_price_vnd
+      alert.trigger_price_vnd = tracking ? Math.round(alert.peak_price_vnd * (1 - alert.trail_pct / 100)) : null
+      hit = alert.trigger_price_vnd !== null && price <= alert.trigger_price_vnd
+    } else if (alert.price_vnd) {
+      alert.trigger_price_vnd = alert.price_vnd
+      hit = alert.kind === 'stop_loss' ? price <= alert.price_vnd : price >= alert.price_vnd
+    }
+    if (hit) Object.assign(alert, { status: 'triggered', triggered_at: new Date().toISOString(), triggered_price_vnd: price })
+  }
+  return alerts
+}
+
+const activeAlertsOf = (symbol: string) => checkAlerts().filter((alert) => alert.status === 'active' && alert.symbol === symbol)
+
+// Mỗi mã mỗi loại một mốc đang chờ: mốc mới cùng loại thay mốc cũ (mốc cũ thành đã hủy).
+function addAlert(symbol: string, kind: AlertKind, extra: Partial<Alert>): Alert {
+  for (const old of alerts) {
+    if (old.status === 'active' && old.symbol === symbol && old.kind === kind) old.status = 'cancelled'
+  }
+  const alert = alertRow(++nextId, symbol, kind, { created_at: new Date().toISOString(), ...extra })
+  alerts.unshift(alert)
+  checkAlerts()
+  return alert
+}
+
 function buildPortfolio(): Portfolio {
   const deposited = cashEntries.reduce((sum, entry) => sum + (entry.kind === 'deposit' ? entry.amount_vnd : -entry.amount_vnd), 0)
   let cash = deposited
@@ -219,6 +283,7 @@ function buildPortfolio(): Portfolio {
         value_vnd: value,
         pnl_vnd: value === null ? null : Math.round(value - lot.cost),
         pnl_pct: value === null ? null : ((value - lot.cost) / lot.cost) * 100,
+        alerts: activeAlertsOf(symbol),
       }
     })
   const pricesOk = holdings.every((holding) => holding.value_vnd !== null)
@@ -344,6 +409,7 @@ function buildDetail(row: BoardRow): SymbolDetail {
     candles,
     my: buildPortfolio().holdings.find((holding) => holding.symbol === row.symbol) ?? null,
     signals: signals.filter((item) => item.symbol === row.symbol).slice(0, 10),
+    alerts: activeAlertsOf(row.symbol),
   }
 }
 
@@ -387,6 +453,10 @@ function addTrade(body: TradeBody, signalId: number | null): Trade | string {
     note: body.note ?? null,
   }
   trades.unshift(trade)
+  // Bán hết một mã thì các mốc đang chờ của mã đó tự hủy.
+  if (side === 'sell' && heldShares(symbol) === 0) {
+    for (const alert of alerts) if (alert.status === 'active' && alert.symbol === symbol) alert.status = 'cancelled'
+  }
   return trade
 }
 
@@ -405,6 +475,7 @@ export const stockHandlers = [
         board: board.map((row) => ({ ...row, held_shares: held.get(row.symbol) ?? 0 })),
         portfolio: buildPortfolio(),
         new_signals: signals.filter((item) => item.status === 'new').length,
+        active_alerts: checkAlerts().filter((alert) => alert.status === 'active').length,
       },
     })
   }),
@@ -425,10 +496,21 @@ export const stockHandlers = [
     const item = signals.find((entry) => entry.id === Number(params.id))
     if (!item) return fail(404, 'NOT_FOUND', 'Không có tín hiệu này.')
     if (item.status !== 'new') return fail(409, 'CONFLICT', 'Tín hiệu này đã được quyết rồi, không quyết lại được.')
-    const trade = addTrade({ ...((await request.json()) as TradeBody), symbol: item.symbol, side: item.side }, item.id)
+    const body = (await request.json()) as TradeBody & { create_alerts?: boolean }
+    const trade = addTrade({ ...body, symbol: item.symbol, side: item.side }, item.id)
     if (typeof trade === 'string') return fail(400, 'VALIDATION_ERROR', trade)
     Object.assign(item, { status: 'followed', decided_at: new Date().toISOString(), trade_id: trade.id })
-    return ok({ signal: item, trade })
+    // Tín hiệu mua có mốc bán của bot: đặt ba mốc canh giá tính trên giá khớp thật (create_alerts mặc định bật).
+    const created: Alert[] = []
+    if (item.side === 'buy' && item.guard && body.create_alerts !== false) {
+      const price = trade.price_vnd
+      created.push(
+        addAlert(item.symbol, 'stop_loss', { price_vnd: Math.round(price * (1 + item.guard.stop_loss_pct / 100)), signal_id: item.id }),
+        addAlert(item.symbol, 'take_profit', { price_vnd: Math.round(price * (1 + item.guard.take_profit_pct / 100)), signal_id: item.id }),
+        addAlert(item.symbol, 'trailing', { start_price_vnd: Math.round(price * (1 + item.guard.trail_after_pct / 100)), trail_pct: item.guard.trailing_pct, signal_id: item.id }),
+      )
+    }
+    return ok({ signal: item, trade, alerts: created })
   }),
   http.post(`${API}/stock/signals/:id/skip`, ({ params }) => {
     const item = signals.find((entry) => entry.id === Number(params.id))
@@ -436,6 +518,36 @@ export const stockHandlers = [
     if (item.status !== 'new') return fail(409, 'CONFLICT', 'Tín hiệu này đã được quyết rồi, không quyết lại được.')
     Object.assign(item, { status: 'skipped', decided_at: new Date().toISOString() })
     return ok(item)
+  }),
+
+  http.get(`${API}/stock/alerts`, ({ request }) => {
+    const query = new URL(request.url).searchParams
+    const status = query.get('status') ?? 'active'
+    const symbol = query.get('symbol')?.toUpperCase()
+    const items = checkAlerts().filter((alert) => (status === 'all' || alert.status === status) && (!symbol || alert.symbol === symbol))
+    return ok({ items: [...items].sort((a, b) => String(b.triggered_at ?? b.created_at).localeCompare(String(a.triggered_at ?? a.created_at))) })
+  }),
+  http.post(`${API}/stock/alerts`, async ({ request }) => {
+    const body = (await request.json()) as { symbol?: string; kind?: AlertKind; price_vnd?: number; start_price_vnd?: number; trail_pct?: number; note?: string }
+    const symbol = String(body.symbol ?? '').toUpperCase()
+    if (!bySymbol.has(symbol)) return fail(400, 'VALIDATION_ERROR', `Mã ${symbol} không thuộc rổ VN100 nên không có giá để canh.`)
+    if (body.kind === 'stop_loss' || body.kind === 'take_profit') {
+      if (!(Number(body.price_vnd) > 0)) return fail(400, 'VALIDATION_ERROR', 'Giá của mốc phải lớn hơn 0.')
+      return ok(addAlert(symbol, body.kind, { price_vnd: Math.round(Number(body.price_vnd)), note: body.note ?? null }), 201)
+    }
+    if (body.kind === 'trailing') {
+      if (!(Number(body.start_price_vnd) > 0)) return fail(400, 'VALIDATION_ERROR', 'Giá bắt đầu bám phải lớn hơn 0.')
+      const pct = Number(body.trail_pct)
+      if (!(pct >= 1 && pct <= 50)) return fail(400, 'VALIDATION_ERROR', 'Phần trăm rơi từ đỉnh phải từ 1 đến 50.')
+      return ok(addAlert(symbol, 'trailing', { start_price_vnd: Math.round(Number(body.start_price_vnd)), trail_pct: pct, note: body.note ?? null }), 201)
+    }
+    return fail(400, 'VALIDATION_ERROR', 'Loại mốc là stop_loss, take_profit hoặc trailing.')
+  }),
+  http.delete(`${API}/stock/alerts/:id`, ({ params }) => {
+    const index = alerts.findIndex((alert) => alert.id === Number(params.id))
+    if (index < 0) return fail(404, 'NOT_FOUND', 'Không có mốc canh giá này.')
+    alerts.splice(index, 1)
+    return ok({ deleted: Number(params.id) })
   }),
 
   http.get(`${API}/stock/portfolio`, () => {

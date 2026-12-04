@@ -135,6 +135,12 @@ def feed_trade(trade_id: int, bot_id: str = "chuyen-gia", **over) -> dict:
     return trade
 
 
+def set_price(state: dict, symbol: str, price: float | None) -> None:
+    """Đổi giá một mã trên bảng của cổng giả (None là mất giá) và xóa đệm 15 giây của client."""
+    state["prices"][symbol] = price
+    client.clear_cache()
+
+
 @pytest.fixture
 def frozen_clock(monkeypatch):
     monkeypatch.setattr(clock, "now", lambda: NOW)
@@ -144,7 +150,7 @@ def frozen_clock(monkeypatch):
 @pytest.fixture
 def feed(monkeypatch):
     """Trạng thái cổng giả: đổi `status` để giả cổng hỏng, thêm vào `trades` để giả bot vừa đặt lệnh."""
-    state: dict = {"status": 200, "trades": [], "calls": [], "ignore_cursor": False}
+    state: dict = {"status": 200, "trades": [], "calls": [], "ignore_cursor": False, "prices": {}}
 
     def handle(request: httpx.Request) -> httpx.Response:
         state["calls"].append(request)
@@ -154,7 +160,11 @@ def feed(monkeypatch):
             return httpx.Response(state["status"])
         path = request.url.path
         if path.endswith("/overview"):
-            return httpx.Response(200, json=OVERVIEW)
+            board = [
+                {**row, "price": state["prices"].get(row["symbol"], row["price"])}
+                for row in OVERVIEW["board"]
+            ]
+            return httpx.Response(200, json={**OVERVIEW, "board": board})
         if "/symbol/" in path:
             if path.rsplit("/", 1)[-1] != "FRT":
                 return httpx.Response(404, json={"detail": "Không có mã này trong rổ."})

@@ -327,12 +327,14 @@ def test_job_is_registered_behind_feature_flag(monkeypatch):
 
     job = next(j for j in build_jobs() if j.name == "poll_stock_signals")
     assert job.lock_id == 7401 and job.schedule == Every(td(minutes=2))
+    alert_job = next(j for j in build_jobs() if j.name == "check_stock_alerts")
+    assert alert_job.lock_id == 7402 and alert_job.schedule == Every(td(minutes=2))
     assert len({j.lock_id for j in build_jobs()}) == len(build_jobs())  # số khóa không trùng job khác
 
     monkeypatch.setenv("FEATURE_STOCK", "false")
     get_settings.cache_clear()
     try:
-        assert all(j.name != "poll_stock_signals" for j in build_jobs())
+        assert not {"poll_stock_signals", "check_stock_alerts"} & {j.name for j in build_jobs()}
     finally:
         monkeypatch.undo()
         get_settings.cache_clear()

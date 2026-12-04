@@ -50,7 +50,7 @@ Phần mở rộng tạo ở migration đầu: `unaccent`, `pg_trgm`, `citext`. 
 | `integrations/google/models.py` | `tab_google_account`, `tab_google_oauth_state`, `tab_google_sync_state`, `tab_google_outbox` | V1.4 |
 | `modules/trip` | `tab_trip`, `tab_trip_stop`, `tab_trip_option`, `tab_trip_fact`, `tab_place_cache`, `tab_route_cache` | V1.6 |
 | `modules/report` | `tab_export` | V1.7 |
-| `modules/stock` | `tab_stock_signal`, `tab_stock_trade`, `tab_stock_cash` (mục 3.17) | QĐ-70 |
+| `modules/stock` | `tab_stock_signal`, `tab_stock_trade`, `tab_stock_cash` (QĐ-70); `tab_stock_alert` (QĐ-72); mục 3.17 | |
 | `modules/health` | `tab_health_daily`: (cột chung), `local_date`, `steps`, `sleep_minutes`, `resting_heart_rate`; UQ `(user_id, local_date)` | V2 |
 
 Bỏ theo QĐ-27: `tab_audit_log`, `tab_consent`, `tab_app_release` (bản APK đọc từ tệp kê trên R2, `50-ha-tang-trien-khai.md` chốt), `tab_dev_job` (thiết kế khi tới V3).
@@ -538,9 +538,9 @@ Job `cleanup_old_data` chạy 03:30 hằng ngày, lô 1.000 dòng.
 - Migration đầu: phần mở rộng, cấu hình `troly_vn`, bảng của `core`, `ai`, `setting`, `memory`, `chat`, `file`, `tab_device`.
 - Luật: autogenerate rồi đọc lại tay (cột sinh, chỉ mục một phần, `CHECK`, phần mở rộng viết bằng `op.execute`); có `downgrade`; không sửa migration đã chạy trên VPS; **tương thích ngược với bản mã trước** (thêm cột cho rỗng hoặc có mặc định; đổi tên, xóa cột qua hai lần deploy); hai migration cùng cha thì điều phối `alembic merge`; deploy sao lưu trước khi migrate.
 
-### 3.17 Stock (Chứng khoán, QĐ-70)
+### 3.17 Stock (Chứng khoán, QĐ-70, QĐ-72)
 
-Migration `0030_stock` (`20261204_1000_stock.py`, sau `0029_book_cover`). Ba bảng xóa cứng, không nằm trong job dọn dữ liệu. Tiền là đồng. Trợ lý không đặt lệnh: `tab_stock_trade`, `tab_stock_cash` là sổ người dùng tự ghi sau khi đặt lệnh, nạp, rút trên app công ty chứng khoán.
+Migration `0030_stock` (`20261204_1000_stock.py`, sau `0029_book_cover`) cho ba bảng đầu; `0031_stock_alert` (`20261204_1600_stock_alert.py`) cho `tab_stock_alert`. Bốn bảng xóa cứng, không nằm trong job dọn dữ liệu. Tiền là đồng. Trợ lý không đặt lệnh: `tab_stock_trade`, `tab_stock_cash` là sổ người dùng tự ghi sau khi đặt lệnh, nạp, rút trên app công ty chứng khoán.
 
 **`tab_stock_signal`** (một lệnh của bot giả lập đọc từ `/trades` của cổng số liệu, chờ người dùng quyết):
 
@@ -567,6 +567,33 @@ Chỉ mục `(user_id, status, id)`, `(user_id, symbol, id)`. Luật: lần đ�
 **`tab_stock_trade`** (sổ lệnh thật): (cột chung); `symbol text NN`; `side` CK `buy`, `sell`; `shares bigint NN` CK `> 0`; `price_vnd bigint NN` CK `> 0`; `fee_vnd bigint NN default 0` CK `>= 0`; `traded_at timestamptz NN`; `signal_id` FK `tab_stock_signal` SET NULL; `note text` CK tối đa 500 ký tự. Chỉ mục `(user_id, traded_at, id)`.
 
 **`tab_stock_cash`** (nạp, rút tiền của tài khoản chứng khoán thật): (cột chung); `kind` CK `deposit`, `withdraw`; `amount_vnd bigint NN` CK `> 0`; `happened_at timestamptz NN`; `note text` CK tối đa 500 ký tự. Chỉ mục `(user_id, happened_at, id)`.
+
+**`tab_stock_alert`** (mốc canh giá người dùng đặt cho một mã, QĐ-72; trợ lý chỉ báo vào chat khi giá chạm mốc, đây không phải lệnh):
+
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| (cột chung) | | |
+| symbol | text NN | Mã thuộc rổ của cổng số liệu; đặt được cả khi chưa giữ mã |
+| kind | text NN CK `stop_loss`, `take_profit`, `trailing` | Dừng lỗ: chạm khi giá `<= price_vnd`. Chốt lời: chạm khi giá `>= price_vnd`. Bám đỉnh: xem `peak_price_vnd` |
+| price_vnd | bigint | Giá mốc của `stop_loss`, `take_profit` |
+| start_price_vnd | bigint | `trailing`: giá bắt đầu bám |
+| trail_pct | numeric(5,2) | `trailing`: rơi bao nhiêu phần trăm từ đỉnh thì báo, từ 1 tới 50 |
+| peak_price_vnd | bigint | `trailing`: giá cao nhất job thấy được từ lúc đặt mốc. Đỉnh đạt `start_price_vnd` thì mốc đang bám, chạm khi giá `<= peak_price_vnd × (1 - trail_pct/100)` (làm tròn đồng) |
+| status | text NN default `active` CK `active`, `triggered`, `cancelled` | |
+| triggered_at, triggered_price_vnd | timestamptz, bigint | Lúc chạm và giá lúc chạm |
+| signal_id | bigint FK `tab_stock_signal` SET NULL | Có khi mốc sinh ra lúc người dùng báo đã làm theo một tín hiệu mua |
+| note | text CK tối đa 500 ký tự | |
+
+CK `shape`: `stop_loss`, `take_profit` phải có `price_vnd > 0`; `trailing` phải có `start_price_vnd > 0` và `trail_pct` từ 1 tới 50. Chỉ mục `(user_id, status, id)` và chỉ mục duy nhất một phần `uq_tab_stock_alert_active` trên `(user_id, symbol, kind) WHERE status = 'active'`.
+
+Luật mốc canh giá:
+
+- Mỗi mã mỗi loại chỉ một mốc `active`. Đặt mốc mới cùng mã cùng loại thì mốc cũ thành `cancelled` rồi mới thêm mốc mới.
+- Mốc `trailing` người dùng tự đặt lấy `peak_price_vnd` là giá hiện tại lúc đặt; mốc sinh từ tín hiệu để rỗng, job điền ở lần kiểm đầu.
+- Làm theo một tín hiệu mua có `guard` (và không tắt `create_alerts`): đặt ba mốc tính trên **giá khớp thật của người dùng**, làm tròn đồng: `stop_loss` ở `giá × (1 + stop_loss_pct/100)`, `take_profit` ở `giá × (1 + take_profit_pct/100)`, `trailing` với giá bắt đầu bám `giá × (1 + trail_after_pct/100)` và `trail_pct = trailing_pct`. Thiếu phần trăm nào trong `guard`, hoặc `trailing_pct` ngoài khoảng 1 tới 50, thì bỏ mốc đó.
+- Ghi một lệnh bán làm số đang giữ của mã về 0 thì mọi mốc `active` của mã thành `cancelled`.
+- Chạm mốc: `triggered`, không còn `active` nên không báo lại; dòng giữ làm lịch sử.
+- Người dùng hủy một mốc (`DELETE /stock/alerts/{id}`, công cụ `cancel_stock_alert`) là xóa hẳn dòng; `cancelled` chỉ sinh ra khi mốc bị thay hoặc khi bán hết mã.
 
 Luật sổ thật (`stock/service.py`); không lưu số dư hay vị thế, mỗi lần đọc chạy lại sổ lệnh theo thời gian:
 

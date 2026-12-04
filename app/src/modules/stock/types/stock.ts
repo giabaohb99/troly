@@ -129,7 +129,41 @@ export interface TradeInput {
   note?: string
 }
 
-export type FollowInput = Omit<TradeInput, 'symbol' | 'side'>
+// create_alerts: với tín hiệu mua có mốc bán của bot, máy chủ đặt ba mốc canh giá tính trên giá khớp thật (mặc định bật).
+export type FollowInput = Omit<TradeInput, 'symbol' | 'side'> & { create_alerts?: boolean }
+
+// Mốc canh giá: trợ lý theo dõi giá và báo khi chạm mốc, không tự bán.
+export type AlertKind = 'stop_loss' | 'take_profit' | 'trailing'
+export type AlertStatus = 'active' | 'triggered' | 'cancelled'
+
+export interface Alert {
+  id: number
+  symbol: string
+  kind: AlertKind
+  // Dừng lỗ (báo khi giá về tới mức này trở xuống), chốt lời (báo khi giá lên tới mức này trở lên).
+  price_vnd: number | null
+  // Bám đỉnh: giá bắt đầu bám, rơi bao nhiêu % từ đỉnh thì báo, đỉnh cao nhất thấy được từ lúc đặt mốc.
+  start_price_vnd: number | null
+  trail_pct: number | null
+  peak_price_vnd: number | null
+  // Mức giá sẽ báo lúc này; mốc bám đỉnh chưa bám thì null.
+  trigger_price_vnd: number | null
+  status: AlertStatus
+  triggered_at: TimeValue | null
+  triggered_price_vnd: number | null
+  signal_id: number | null
+  note: string | null
+  created_at: TimeValue | null
+}
+
+export interface AlertInput {
+  symbol: string
+  kind: AlertKind
+  price_vnd?: number
+  start_price_vnd?: number
+  trail_pct?: number
+  note?: string
+}
 
 export type CashKind = 'deposit' | 'withdraw'
 
@@ -158,6 +192,8 @@ export interface Holding {
   value_vnd: number | null
   pnl_vnd: number | null
   pnl_pct: number | null
+  // Mốc canh giá đang chờ của mã; máy chủ cũ chưa có trường này thì coi là rỗng.
+  alerts?: Alert[] | null
 }
 
 export interface Portfolio {
@@ -180,6 +216,8 @@ export interface Overview {
   board: BoardRow[]
   portfolio: Portfolio | null
   new_signals: number
+  // Số mốc canh giá đang chờ; máy chủ cũ chưa có thì coi là 0.
+  active_alerts?: number | null
 }
 
 export interface Technical {
@@ -301,4 +339,6 @@ export interface SymbolDetail {
   candles: Candle[] | null
   my: Holding | null
   signals: Signal[] | null
+  // Mốc canh giá đang chờ của mã; máy chủ cũ chưa có thì coi là rỗng.
+  alerts?: Alert[] | null
 }

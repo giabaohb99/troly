@@ -44,7 +44,15 @@ def _signal(db, user, **over) -> StockSignal:
 
 
 def _decide(db, user, signal_id, decision, **more):
-    data = {"shares": None, "price_vnd": None, "fee_vnd": None, "traded_at": None, "note": None, **more}
+    data = {
+        "shares": None,
+        "price_vnd": None,
+        "fee_vnd": None,
+        "traded_at": None,
+        "note": None,
+        "create_alerts": None,
+        **more,
+    }
     return _run(db, user, "decide_stock_signal", signal_id=signal_id, decision=decision, **data)
 
 
@@ -149,6 +157,7 @@ def test_record_trade_and_cash_then_portfolio(db, user, feed, frozen_clock):
             "gia_tri_vnd": 12_500_000,
             "lai_lo_vnd": 482_000,
             "lai_lo_pct": 4.01,
+            "moc_canh_gia": [],
         }
     ]
     assert (p["tong_tai_san_vnd"], p["lai_lo_vnd"], p["lai_lo_pct"]) == (20_482_000, 482_000, 2.41)
@@ -172,7 +181,7 @@ def test_symbol_profile_is_compact(db, user, feed, frozen_clock):
     assert set(r) == {
         "ma", "ten", "san", "nganh", "gia", "ky_thuat", "co_ban", "diem_xep_hang", "da_gia", "tin_tuc",
         "nhan_dinh_cua_bot_claude", "moi_bot_nghi_gi", "bot_dang_giu", "so_that_dang_giu", "tin_hieu_gan_day",
-        "ghi_chu",
+        "moc_canh_gia_dang_canh", "ghi_chu",
     }  # fmt: skip
     assert r["gia"] == {
         "gia_vnd": 160900,
@@ -250,13 +259,21 @@ def test_tool_specs_follow_repo_rules():
         "record_stock_trade",
         "record_stock_cash",
         "get_stock_portfolio",
+        "set_stock_alert",
+        "list_stock_alerts",
+        "cancel_stock_alert",
     ]
     for spec in tools.TOOLS:
         assert spec.input_model.model_config.get("extra") == "forbid", spec.name
         schema = tool_definition(spec)["input_schema"]
         assert schema["additionalProperties"] is False
         lowered = spec.description.lower()
-        if spec.name != "record_stock_cash":
+        if spec.name.endswith("_stock_alert") or spec.name == "list_stock_alerts":
+            # Mốc canh giá: chỉ báo, không bán hộ, không khuyên mức giá, người dùng tự chọn mốc.
+            assert "không bán hộ" in lowered and "không đặt lệnh" in lowered, spec.name
+            assert "không khuyên mức giá" in lowered and "người dùng tự chọn mốc" in lowered, spec.name
+            assert "lệnh điều kiện trên app công ty chứng khoán" in lowered, spec.name
+        elif spec.name != "record_stock_cash":
             # Mô tả dặn model thuật lại, không khuyên; mọi con số lấy từ công cụ.
             assert "không khuyên mua bán" in lowered and "giả lập" in lowered, spec.name
             assert "người dùng tự quyết" in lowered and "mọi con số lấy từ công cụ" in lowered, spec.name

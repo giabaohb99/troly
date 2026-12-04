@@ -1,6 +1,17 @@
 from datetime import datetime
+from decimal import Decimal
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, Text, UniqueConstraint
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Numeric,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -82,4 +93,49 @@ class StockCash(UserOwnedMixin, Base):
     kind: Mapped[str] = mapped_column(Text)
     amount_vnd: Mapped[int] = mapped_column(BigInteger)
     happened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    note: Mapped[str | None] = mapped_column(Text)
+
+
+class StockAlert(UserOwnedMixin, Base):
+    """Mốc canh giá người dùng đặt cho một mã: trợ lý chỉ báo vào chat khi giá chạm mốc, không đặt lệnh.
+
+    `stop_loss` chạm khi giá <= `price_vnd`; `take_profit` chạm khi giá >= `price_vnd`; `trailing` nhớ
+    `peak_price_vnd` (giá cao nhất thấy được từ lúc đặt), đỉnh đạt `start_price_vnd` thì bắt đầu bám và chạm khi
+    giá rơi `trail_pct` phần trăm từ đỉnh. Mỗi mã mỗi loại chỉ một mốc `active` (chỉ mục duy nhất một phần).
+    `signal_id` trỏ tín hiệu khi mốc sinh ra lúc người dùng bấm *Đã làm theo*.
+    """
+
+    __tablename__ = "tab_stock_alert"
+    __table_args__ = (
+        CheckConstraint("kind IN ('stop_loss','take_profit','trailing')", name="kind"),
+        CheckConstraint("status IN ('active','triggered','cancelled')", name="status"),
+        CheckConstraint(
+            "(kind IN ('stop_loss','take_profit') AND price_vnd > 0) OR "
+            "(kind = 'trailing' AND start_price_vnd > 0 AND trail_pct >= 1 AND trail_pct <= 50)",
+            name="shape",
+        ),
+        CheckConstraint("note IS NULL OR char_length(note) <= 500", name="note_len"),
+        Index(
+            "uq_tab_stock_alert_active",
+            "user_id",
+            "symbol",
+            "kind",
+            unique=True,
+            postgresql_where=text("status = 'active'"),
+        ),
+        Index("ix_tab_stock_alert_user_status", "user_id", "status", "id"),
+    )
+
+    symbol: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(Text)
+    price_vnd: Mapped[int | None] = mapped_column(BigInteger)
+    start_price_vnd: Mapped[int | None] = mapped_column(BigInteger)
+    trail_pct: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    peak_price_vnd: Mapped[int | None] = mapped_column(BigInteger)
+    status: Mapped[str] = mapped_column(Text, server_default="active")
+    triggered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    triggered_price_vnd: Mapped[int | None] = mapped_column(BigInteger)
+    signal_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("tab_stock_signal.id", ondelete="SET NULL")
+    )
     note: Mapped[str | None] = mapped_column(Text)

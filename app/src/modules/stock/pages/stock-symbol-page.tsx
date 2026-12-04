@@ -1,12 +1,14 @@
 import { lazy, Suspense, useState } from 'react'
-import { ChevronLeft, MessageCircle, Plus, RefreshCw } from 'lucide-react'
+import { Bell, BellRing, ChevronLeft, MessageCircle, Plus, RefreshCw } from 'lucide-react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ChartBoundary } from '@/modules/stock/components/chart-boundary'
+import { AlertNote, PriceAlertDialog } from '@/modules/stock/components/price-alert-dialog'
 import { Chip, Panel, Stat, StatusNote, TabBar, type TabItem } from '@/modules/stock/components/stock-ui'
 import { BotsPanel, FinancePanel, NewsPanel, OverviewPanel } from '@/modules/stock/components/symbol-panels'
 import { TradeDialog } from '@/modules/stock/components/trade-dialog'
 import { useBoardRow, useStockSymbol } from '@/modules/stock/hooks/use-stock'
-import type { BoardRow, Holding, SymbolDetail } from '@/modules/stock/types/stock'
+import type { Alert, BoardRow, Holding, SymbolDetail } from '@/modules/stock/types/stock'
+import { activeAlerts, alertSummary } from '@/modules/stock/utils/alerts'
 import { askPath, symbolQuestion } from '@/modules/stock/utils/ask'
 import { CHART_RANGES, type ChartRangeKey } from '@/modules/stock/utils/moving-average'
 import { priceTone, signTone, TONE_LABEL, TONE_TEXT } from '@/modules/stock/utils/price-tone'
@@ -68,8 +70,27 @@ function KeyStats({ detail, row }: { detail: SymbolDetail; row: BoardRow | null 
   )
 }
 
+// Các mốc canh giá đang có của mã, nút mở hộp Mốc canh giá và câu nhắc trợ lý chỉ báo, không tự bán.
+function AlertBlock({ alerts, onOpen }: { alerts: Alert[]; onOpen: () => void }) {
+  const summary = alertSummary(alerts)
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-2">
+        <p className={cn('flex min-w-0 flex-1 items-start gap-1.5 text-sm', !summary && 'text-muted-foreground')}>
+          <BellRing className={cn('mt-0.5 size-4 shrink-0', summary ? 'text-primary' : 'text-muted-foreground')} />
+          <span className="min-w-0 tabular-nums">{summary || 'Chưa đặt mốc canh giá cho mã này.'}</span>
+        </p>
+        <Button variant="outline" size="sm" className="shrink-0" onClick={onOpen}>
+          {summary ? 'Sửa mốc' : 'Đặt mốc'}
+        </Button>
+      </div>
+      <AlertNote />
+    </div>
+  )
+}
+
 // Phần đang giữ thật trong sổ của chủ tài khoản.
-function MyHolding({ my }: { my: Holding }) {
+function MyHolding({ my, alerts, onAlerts }: { my: Holding; alerts: Alert[]; onAlerts: () => void }) {
   return (
     <Panel title="Đang giữ thật" note="Theo sổ danh mục tự ghi.">
       <div className="grid grid-cols-2 gap-x-4 gap-y-3">
@@ -83,6 +104,7 @@ function MyHolding({ my }: { my: Holding }) {
           sub={my.pnl_pct === null ? undefined : formatChangePct(my.pnl_pct)}
         />
       </div>
+      <AlertBlock alerts={alerts} onOpen={onAlerts} />
     </Panel>
   )
 }
@@ -123,8 +145,12 @@ export function StockSymbolPage() {
   const row = useBoardRow(symbol)
   const [panel, setPanel] = useState<PanelKey>('tong-quan')
   const [tradeKey, setTradeKey] = useState<number | null>(null)
+  const [alertKey, setAlertKey] = useState<number | null>(null)
   const card = query.data
   const detail = card?.status === 'ok' ? card.data : null
+  // Máy chủ cũ chưa trả alerts thì coi là chưa có mốc nào.
+  const alerts = activeAlerts(detail?.alerts ?? detail?.my?.alerts)
+  const openAlerts = () => setAlertKey(Date.now())
 
   const panels: TabItem<PanelKey>[] = [
     { value: 'tong-quan', label: 'Tổng quan' },
@@ -142,6 +168,12 @@ export function StockSymbolPage() {
           <ChevronLeft className="size-5" />
         </Button>
         <h1 className="min-w-0 flex-1 truncate text-2xl font-bold">{symbol || 'Mã cổ phiếu'}</h1>
+        {detail && (
+          <Button variant="ghost" size="icon-lg" className="relative" aria-label={alerts.length ? `Mốc canh giá, đang canh ${alerts.length} mốc` : 'Mốc canh giá'} onClick={openAlerts}>
+            <Bell className="size-5" />
+            {alerts.length > 0 && <span className="absolute top-2 right-2 size-2 rounded-full bg-primary" />}
+          </Button>
+        )}
         <Button variant="secondary" size="sm" className="h-10" onClick={() => navigate(askPath(symbolQuestion(symbol)))} aria-label="Hỏi trợ lý về mã này">
           <MessageCircle className="size-4" />
           <span className="hidden sm:inline">Hỏi trợ lý về mã này</span>
@@ -165,7 +197,13 @@ export function StockSymbolPage() {
           <div className="grid items-start gap-4 lg:grid-cols-3">
             <div className="flex min-w-0 flex-col gap-4 lg:col-start-3 lg:row-span-2 lg:row-start-1">
               <KeyStats detail={detail} row={row} />
-              {detail.my && <MyHolding my={detail.my} />}
+              {detail.my ? (
+                <MyHolding my={detail.my} alerts={alerts} onAlerts={openAlerts} />
+              ) : (
+                <Panel title="Mốc canh giá">
+                  <AlertBlock alerts={alerts} onOpen={openAlerts} />
+                </Panel>
+              )}
             </div>
             <div className="min-w-0 lg:col-span-2 lg:row-start-1">
               <ChartPanel detail={detail} />
@@ -181,6 +219,9 @@ export function StockSymbolPage() {
         </>
       )}
 
+      {alertKey !== null && (
+        <PriceAlertDialog key={alertKey} open symbol={symbol} price={detail?.price ?? null} avgPrice={detail?.my?.avg_price_vnd ?? null} onOpenChange={(value) => !value && setAlertKey(null)} />
+      )}
       {tradeKey !== null && <TradeDialog key={tradeKey} open symbol={symbol} price={detail?.price ?? null} onOpenChange={(value) => !value && setTradeKey(null)} />}
     </div>
   )

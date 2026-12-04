@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { ApiError, getErrorMessage } from '@/core/api/api-error'
 import { useCreateTrade, useFollowSignal } from '@/modules/stock/hooks/use-stock'
 import type { Side, Signal } from '@/modules/stock/types/stock'
+import { ALERT_NOTE, botAlertLines } from '@/modules/stock/utils/alerts'
 import { formatDong, formatShares } from '@/modules/stock/utils/stock-format'
 import { estimateFee, FEE_HINT, parsePrice, parseShares, PRICE_HINT, priceToInput, readTradeForm, toLocalInput } from '@/modules/stock/utils/trade-form'
 import { Button } from '@/shared/ui/button'
@@ -39,6 +40,9 @@ export function TradeDialog({ open, onOpenChange, signal = null, symbol, price, 
   const [tradedAt, setTradedAt] = useState(() => toLocalInput(new Date()))
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
+  // Tín hiệu mua có mốc bán của bot: mặc định đặt luôn ba mốc canh giá tính trên giá khớp thật.
+  const guard = signal?.side === 'buy' ? signal.guard : null
+  const [withAlerts, setWithAlerts] = useState(true)
   const savingRef = useRef(false)
   const pending = follow.isPending || create.isPending
 
@@ -58,9 +62,12 @@ export function TradeDialog({ open, onOpenChange, signal = null, symbol, price, 
     setError('')
     try {
       const { symbol: savedSymbol, side: savedSide, ...rest } = result.input
-      if (signal) await follow.mutateAsync({ id: signal.id, input: rest })
-      else await create.mutateAsync(result.input)
-      toast.success(`Đã ghi lệnh ${SIDE_LABEL[savedSide].toLowerCase()} ${formatShares(rest.shares)} ${savedSymbol} vào sổ`)
+      let alertCount = 0
+      if (signal) {
+        const done = await follow.mutateAsync({ id: signal.id, input: guard ? { ...rest, create_alerts: withAlerts } : rest })
+        alertCount = done.alerts?.length ?? 0
+      } else await create.mutateAsync(result.input)
+      toast.success(`Đã ghi lệnh ${SIDE_LABEL[savedSide].toLowerCase()} ${formatShares(rest.shares)} ${savedSymbol} vào sổ${alertCount ? `, đặt ${alertCount} mốc canh giá` : ''}`)
       onOpenChange(false)
     } catch (err) {
       // Tín hiệu đã được quyết ở nơi khác (409): thẻ sẽ tải lại và hộp này mất theo, nên báo bằng toast rồi đóng.
@@ -156,6 +163,31 @@ export function TradeDialog({ open, onOpenChange, signal = null, symbol, price, 
             <Label htmlFor="trade-note">Ghi chú</Label>
             <Input id="trade-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
           </div>
+          {guard && (
+            <div className="flex flex-col gap-2 rounded-xl border p-3">
+              <div className="flex min-h-9 items-center gap-3">
+                <input id="trade-alerts" type="checkbox" className="size-5 shrink-0 accent-primary" checked={withAlerts} onChange={(e) => setWithAlerts(e.target.checked)} />
+                <Label htmlFor="trade-alerts">Đặt mốc canh giá theo mốc bán của bot</Label>
+              </div>
+              {withAlerts && (
+                <>
+                  {priceVnd ? (
+                    <dl className="flex flex-col gap-1 text-sm" data-testid="trade-alert-levels">
+                      {botAlertLines(priceVnd, guard).map((line) => (
+                        <div key={line.label} className="flex justify-between gap-3">
+                          <dt className="shrink-0 text-muted-foreground">{line.label}</dt>
+                          <dd className="min-w-0 text-right tabular-nums">{line.value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">Nhập giá khớp để thấy ba mốc.</p>
+                  )}
+                  <p className="text-xs text-muted-foreground">Ba mốc tính trên giá khớp ở trên. {ALERT_NOTE}</p>
+                </>
+              )}
+            </div>
+          )}
           {error && (
             <p className="text-sm text-destructive" role="alert">
               {error}

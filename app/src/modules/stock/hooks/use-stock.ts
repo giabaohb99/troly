@@ -1,19 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  createAlert,
   createCash,
   createTrade,
+  deleteAlert,
   deleteCash,
   deleteTrade,
   followSignal,
   getOverview,
   getPortfolio,
   getSymbol,
+  listAlerts,
   listCash,
   listSignals,
   listTrades,
   skipSignal,
 } from '@/modules/stock/api/stock-api'
-import type { BoardRow, CashInput, FollowInput, SignalFilter, TradeInput } from '@/modules/stock/types/stock'
+import type { AlertInput, AlertStatus, BoardRow, CashInput, FollowInput, SignalFilter, TradeInput } from '@/modules/stock/types/stock'
 import { queryKeys } from '@/shared/constants/query-keys'
 
 // Làm mới định kỳ khi màn đang mở; TanStack Query tự dừng khi app xuống nền.
@@ -90,4 +93,26 @@ export function useCreateCash() {
 export function useDeleteCash() {
   const invalidate = useInvalidateStock()
   return useMutation({ mutationFn: (id: number) => deleteCash(id), onSuccess: () => invalidate() })
+}
+
+// Mốc canh giá theo trạng thái, lọc theo mã nếu có. Máy chủ cũ chưa có đường này thì coi như không có mốc nào.
+export function useAlerts(status: AlertStatus | 'all', symbol = '', enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.stock.alerts(status, symbol),
+    queryFn: () => listAlerts(status, symbol || undefined),
+    enabled,
+    refetchInterval: 60_000,
+    retry: false,
+    select: (data) => data.items ?? [],
+  })
+}
+
+export function useCreateAlert() {
+  const invalidate = useInvalidateStock()
+  return useMutation({ mutationFn: (input: AlertInput) => createAlert(input), onSuccess: () => invalidate() })
+}
+
+export function useDeleteAlert() {
+  const invalidate = useInvalidateStock()
+  return useMutation({ mutationFn: (id: number) => deleteAlert(id), onSettled: () => invalidate() })
 }

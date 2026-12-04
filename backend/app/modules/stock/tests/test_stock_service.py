@@ -81,6 +81,7 @@ def test_average_cost_cash_and_portfolio(db, user, frozen_clock):
         "value_vnd": 18_750_000,
         "pnl_vnd": 2_225_250,
         "pnl_pct": 13.47,
+        "alerts": [],
     }
     assert p["realized_pnl_vnd"] == 975_500  # 6.500.000 - 16.250 - 50 x 110.165
     assert (p["holdings_value_vnd"], p["total_value_vnd"]) == (18_750_000, 31_200_750)

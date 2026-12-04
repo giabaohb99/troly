@@ -9,6 +9,11 @@ Luật sổ thật:
 - Giá vốn bình quân gia quyền, gồm phí mua. Bán thì rút giá vốn theo tỉ lệ số bán.
 - Tiền mặt = nạp - rút - tiền mua (gồm phí) + tiền bán (đã trừ phí). Lãi lỗ danh mục = tổng giá trị - (nạp - rút).
 - Bán quá số đang giữ tại thời điểm lệnh thì từ chối; xóa lệnh mua làm sổ âm cũng từ chối.
+
+Mốc canh giá (dừng lỗ, chốt lời, bám đỉnh): người dùng tự đặt mốc cho một mã, job so với giá của cổng rồi báo vào
+chat khi giá chạm. Trợ lý chỉ báo, không tự bán, không khuyên mức giá; muốn tự động bán thì người dùng đặt lệnh
+điều kiện trên app công ty chứng khoán. Mỗi mã mỗi loại một mốc đang canh, đặt mốc mới thì thay mốc cũ, bán hết
+mã thì các mốc của mã tự hủy.
 """
 
 import logging
@@ -29,7 +34,7 @@ from app.core.errors import ConflictError, NotFoundError, ValidationError
 from app.integrations.stock_feed import client
 from app.modules.chat import service as chat_service
 from app.modules.setting import service as setting_service
-from app.modules.stock.models import StockCash, StockSignal, StockTrade
+from app.modules.stock.models import StockAlert, StockCash, StockSignal, StockTrade
 
 log = logging.getLogger("troly.stock")
 
@@ -56,6 +61,17 @@ CONVERSATION_TITLE = "Chứng khoán"
 REPORT_MODEL = "Bot chứng khoán giả lập"
 SCREEN_MAIN = "stock"
 SCREEN_SYMBOL = "stock_symbol"
+ALERT_KINDS = ("stop_loss", "take_profit", "trailing")
+ALERT_STATUSES = ("active", "triggered", "cancelled")
+ALERT_LABEL = {"stop_loss": "dừng lỗ", "take_profit": "chốt lời", "trailing": "bám đỉnh"}
+ALERT_MODEL = "Mốc canh giá chứng khoán"
+TRAIL_PCT_MIN, TRAIL_PCT_MAX = 1, 50
+# Câu nhắc đi kèm mọi chỗ nói về mốc canh giá.
+ALERT_NOTICE = (
+    "Trợ lý chỉ báo khi giá chạm mốc, không tự bán. Muốn tự động bán thì đặt lệnh điều kiện trên app công ty "
+    "chứng khoán với cùng mức giá."
+)
+
 DISCLAIMER = "Đây là lệnh của bot giả lập, không phải lời khuyên. Đại ca tự quyết có làm theo hay không."
 SIDE_LABEL = {"buy": "mua", "sell": "bán"}
 
@@ -228,7 +244,7 @@ def _insert_trade(session: Session, user_id: int, data: dict, signal_id: int | N
     rows = _ledger_rows(session, user_id)
     rows.append(LedgerRow(symbol, side, shares, price, fee, traded_at, math.inf))
     try:
-        replay(rows)
+        ledger = replay(rows)
     except Oversell as exc:
         raise ValidationError(
             f"Không ghi bán {exc.wanted} cổ phiếu {exc.symbol} được: lúc đó sổ chỉ đang giữ {exc.held}.",
@@ -247,6 +263,8 @@ def _insert_trade(session: Session, user_id: int, data: dict, signal_id: int | N
     )
     session.add(trade)
     session.flush()
+    if side == "sell" and ledger.positions[symbol].shares == 0:
+        _cancel_active_alerts(session, user_id, symbol)  # bán hết mã thì không còn gì để canh
     return trade
 
 
@@ -356,7 +374,9 @@ def _deposited(session: Session, user_id: int) -> int:
 # ---------- Danh mục ----------
 
 
-def _holding(symbol: str, pos: Position, price: int | None, name: str | None) -> dict:
+def _holding(
+    symbol: str, pos: Position, price: int | None, name: str | None, alerts: list[dict] | None = None
+) -> dict:
     value = pos.shares * price if price is not None else None
     pnl = value - pos.cost_vnd if value is not None else None
     return {
@@ -369,6 +389,7 @@ def _holding(symbol: str, pos: Position, price: int | None, name: str | None) ->
         "value_vnd": value,
         "pnl_vnd": pnl,
         "pnl_pct": round(pnl / pos.cost_vnd * 100, 2) if pnl is not None and pos.cost_vnd > 0 else None,
+        "alerts": alerts or [],
     }
 
 
@@ -378,8 +399,10 @@ def _board_index(board: list[dict] | None) -> dict[str, dict]:
 
 def build_portfolio(session: Session, user_id: int, board: list[dict] | None) -> dict:
     """Danh mục thật định giá theo bảng giá của cổng (`board`). `board` None (cổng hỏng) hoặc thiếu giá một mã
-    đang giữ thì `prices_ok` false và các trường giá trị là null; tiền mặt, giá vốn, lãi đã chốt vẫn có."""
+    đang giữ thì `prices_ok` false và các trường giá trị là null; tiền mặt, giá vốn, lãi đã chốt vẫn có. Mỗi mã
+    đang giữ kèm `alerts` là các mốc canh giá đang canh của mã."""
     ledger = replay(_ledger_rows(session, user_id))
+    alerts = active_alerts_by_symbol(session, user_id)
     deposited = _deposited(session, user_id)
     cash = deposited + ledger.cash_change_vnd
     index = _board_index(board)
@@ -389,7 +412,7 @@ def build_portfolio(session: Session, user_id: int, board: list[dict] | None) ->
         if pos.shares <= 0:
             continue
         row = index.get(symbol) or {}
-        holdings.append(_holding(symbol, pos, to_int(row.get("price")), row.get("name")))
+        holdings.append(_holding(symbol, pos, to_int(row.get("price")), row.get("name"), alerts.get(symbol)))
     prices_ok = all(h["price_vnd"] is not None for h in holdings)
     holdings_value = sum(h["value_vnd"] for h in holdings) if prices_ok else None
     total = cash + holdings_value if holdings_value is not None else None
@@ -416,6 +439,13 @@ def _board_or_none() -> list[dict] | None:
 
 def get_portfolio(session: Session, user: UserContext) -> dict:
     return build_portfolio(session, user.user_id, _board_or_none())
+
+
+def current_price(symbol: str) -> int | None:
+    """Giá hiện tại của một mã trên bảng của cổng; cổng hỏng hoặc mã ngoài rổ thì None."""
+    row = _board_index(_board_or_none()).get(symbol) or {}
+    price = to_int(row.get("price"))
+    return price if price and price > 0 else None
 
 
 # ---------- Tín hiệu ----------
@@ -521,14 +551,29 @@ def get_signal(session: Session, user: UserContext, signal_id: int) -> dict:
 def follow_signal(session: Session, user: UserContext, signal_id: int, data: dict) -> dict:
     """Người dùng báo đã tự đặt lệnh theo tín hiệu: ghi một lệnh vào sổ thật (mã, chiều lấy từ tín hiệu; số cổ
     phiếu và giá là số người dùng khớp thật) rồi nối với tín hiệu. `data`: shares, price_vnd, fee_vnd, traded_at,
-    note."""
+    note, create_alerts (mặc định true).
+
+    Tín hiệu mua có `guard` và `create_alerts` bật: đặt luôn ba mốc canh giá theo luật giữ hàng của bot, tính
+    trên giá khớp thật của người dùng (dừng lỗ, chốt lời, bám đỉnh), thay mốc đang có cùng loại của mã."""
     signal = _open_signal(session, user.user_id, signal_id)
+    create_alerts = data.get("create_alerts", True) is not False
+    trade_data = {k: v for k, v in data.items() if k != "create_alerts"}
     trade = _insert_trade(
-        session, user.user_id, {**data, "symbol": signal.symbol, "side": signal.side}, signal_id=signal.id
+        session,
+        user.user_id,
+        {**trade_data, "symbol": signal.symbol, "side": signal.side},
+        signal_id=signal.id,
     )
     signal.status, signal.decided_at, signal.trade_id = "followed", clock.now(), trade.id
     session.flush()
-    return {"signal": serialize_signal(signal), "trade": serialize_trade(trade)}
+    alerts = []
+    if create_alerts and signal.side == "buy" and signal.guard:
+        alerts = _alerts_from_guard(session, user.user_id, signal, trade.price_vnd)
+    return {
+        "signal": serialize_signal(signal),
+        "trade": serialize_trade(trade),
+        "alerts": [serialize_alert(a) for a in alerts],
+    }
 
 
 def skip_signal(session: Session, user: UserContext, signal_id: int) -> dict:
@@ -669,6 +714,340 @@ def _notify_signal(session: Session, user: UserContext, signal: StockSignal, hel
     )
 
 
+# ---------- Mốc canh giá ----------
+
+
+def alert_trigger_price(alert: StockAlert) -> int | None:
+    """Mức giá sẽ báo lúc này. Dừng lỗ, chốt lời: chính giá mốc. Bám đỉnh: đỉnh đã đạt giá bắt đầu bám thì là
+    đỉnh trừ `trail_pct` phần trăm (làm tròn đồng), chưa đạt thì chưa có (None)."""
+    if alert.kind != "trailing":
+        return alert.price_vnd
+    if alert.peak_price_vnd is None or alert.peak_price_vnd < alert.start_price_vnd:
+        return None
+    return _round(alert.peak_price_vnd * (1 - float(alert.trail_pct) / 100))
+
+
+def apply_price(alert: StockAlert, price_vnd: int) -> bool:
+    """Đưa giá mới vào một mốc đang canh: mốc bám đỉnh thì cập nhật đỉnh trước. Trả True nếu giá chạm mốc."""
+    if alert.kind == "stop_loss":
+        return price_vnd <= alert.price_vnd
+    if alert.kind == "take_profit":
+        return price_vnd >= alert.price_vnd
+    if alert.peak_price_vnd is None or price_vnd > alert.peak_price_vnd:
+        alert.peak_price_vnd = price_vnd
+    trigger = alert_trigger_price(alert)
+    return trigger is not None and price_vnd <= trigger
+
+
+def serialize_alert(a: StockAlert) -> dict:
+    return {
+        "id": a.id,
+        "symbol": a.symbol,
+        "kind": a.kind,
+        "price_vnd": a.price_vnd,
+        "start_price_vnd": a.start_price_vnd,
+        "trail_pct": float(a.trail_pct) if a.trail_pct is not None else None,
+        "peak_price_vnd": a.peak_price_vnd,
+        "trigger_price_vnd": alert_trigger_price(a),
+        "status": a.status,
+        "triggered_at": a.triggered_at,
+        "triggered_price_vnd": a.triggered_price_vnd,
+        "signal_id": a.signal_id,
+        "note": a.note,
+        "created_at": a.created_at,
+    }
+
+
+def active_alerts_by_symbol(
+    session: Session, user_id: int, symbol: str | None = None
+) -> dict[str, list[dict]]:
+    """Mốc đang canh gom theo mã, trong mỗi mã xếp dừng lỗ, chốt lời, bám đỉnh."""
+    stmt = select(StockAlert).where(StockAlert.user_id == user_id, StockAlert.status == "active")
+    if symbol:
+        stmt = stmt.where(StockAlert.symbol == symbol)
+    out: dict[str, list[dict]] = {}
+    for alert in sorted(session.scalars(stmt), key=lambda a: (a.symbol, ALERT_KINDS.index(a.kind))):
+        out.setdefault(alert.symbol, []).append(serialize_alert(alert))
+    return out
+
+
+def count_active_alerts(session: Session, user_id: int) -> int:
+    return int(
+        session.scalar(
+            select(func.count(StockAlert.id)).where(
+                StockAlert.user_id == user_id, StockAlert.status == "active"
+            )
+        )
+        or 0
+    )
+
+
+def list_alerts(
+    session: Session,
+    user: UserContext,
+    status: str | None = "active",
+    symbol: str | None = None,
+    limit: int = 100,
+) -> list[dict]:
+    """Mốc canh giá, mới nhất trước (mốc đã chạm xếp theo lúc chạm). `status` None là `active`."""
+    status = status or "active"
+    stmt = select(StockAlert).where(StockAlert.user_id == user.user_id)
+    if status != "all":
+        if status not in ALERT_STATUSES:
+            raise ValidationError(fields={"status": "Trạng thái là active, triggered, cancelled hoặc all."})
+        stmt = stmt.where(StockAlert.status == status)
+    if symbol:
+        stmt = stmt.where(StockAlert.symbol == normalize_symbol(symbol))
+    stmt = stmt.order_by(
+        func.coalesce(StockAlert.triggered_at, StockAlert.created_at).desc(), StockAlert.id.desc()
+    ).limit(max(1, min(limit, 200)))
+    return [serialize_alert(a) for a in session.scalars(stmt)]
+
+
+def _cancel_active_alerts(session: Session, user_id: int, symbol: str, kind: str | None = None) -> int:
+    stmt = update(StockAlert).where(
+        StockAlert.user_id == user_id, StockAlert.symbol == symbol, StockAlert.status == "active"
+    )
+    if kind:
+        stmt = stmt.where(StockAlert.kind == kind)
+    return session.execute(stmt.values(status="cancelled")).rowcount or 0
+
+
+def _put_alert(session: Session, user_id: int, symbol: str, kind: str, **values) -> StockAlert:
+    """Đặt một mốc đã kiểm xong: mốc đang canh cùng mã cùng loại thành `cancelled` rồi mới thêm mốc mới."""
+    _cancel_active_alerts(session, user_id, symbol, kind)
+    alert = StockAlert(user_id=user_id, symbol=symbol, kind=kind, status="active", **values)
+    session.add(alert)
+    session.flush()
+    return alert
+
+
+def _price_field(value, field: str, label: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 < value <= MAX_PRICE_VND:
+        raise ValidationError(fields={field: f"{label} là số đồng nguyên dương."})
+    return value
+
+
+def _trail_pct_ok(value) -> bool:
+    return (
+        not isinstance(value, bool)
+        and isinstance(value, int | float)
+        and TRAIL_PCT_MIN <= value <= TRAIL_PCT_MAX
+    )
+
+
+def create_alert(session: Session, user: UserContext, data: dict) -> dict:
+    """Người dùng đặt một mốc canh giá. `data`: symbol, kind, price_vnd (dừng lỗ, chốt lời), start_price_vnd và
+    trail_pct (bám đỉnh), note. Mã phải thuộc rổ của cổng số liệu (không thì không có giá để canh); đặt được cả
+    khi chưa giữ mã. Mốc đang canh cùng mã cùng loại bị thay. Cổng hỏng thì ném lỗi của cổng, chưa đặt gì."""
+    symbol = normalize_symbol(data.get("symbol") or "")
+    kind = data.get("kind")
+    if kind not in ALERT_KINDS:
+        raise ValidationError(
+            fields={
+                "kind": "Loại mốc là stop_loss (dừng lỗ), take_profit (chốt lời) hoặc trailing (bám đỉnh)."
+            }
+        )
+    values: dict = {"note": _clean_note(data.get("note"))}
+    if kind == "trailing":
+        values["start_price_vnd"] = _price_field(
+            data.get("start_price_vnd"), "start_price_vnd", "Giá bắt đầu bám"
+        )
+        if not _trail_pct_ok(data.get("trail_pct")):
+            raise ValidationError(
+                fields={"trail_pct": f"Mức rơi từ đỉnh từ {TRAIL_PCT_MIN} tới {TRAIL_PCT_MAX} phần trăm."}
+            )
+        values["trail_pct"] = round(float(data["trail_pct"]), 2)
+    else:
+        values["price_vnd"] = _price_field(data.get("price_vnd"), "price_vnd", f"Giá {ALERT_LABEL[kind]}")
+    row = _board_index(client.fetch_overview().get("board")).get(symbol)
+    if row is None:
+        raise ValidationError(
+            f"Mã {symbol} không thuộc rổ VN100 của cổng số liệu nên không có giá để canh.",
+            fields={"symbol": "Mã không thuộc rổ VN100 đang theo dõi."},
+        )
+    if kind == "trailing":
+        price = to_int(row.get("price"))
+        values["peak_price_vnd"] = price if price and price > 0 else None  # đỉnh tính từ lúc đặt mốc
+    return serialize_alert(_put_alert(session, user.user_id, symbol, kind, **values))
+
+
+def _alerts_from_guard(
+    session: Session, user_id: int, signal: StockSignal, price_vnd: int
+) -> list[StockAlert]:
+    """Ba mốc theo luật giữ hàng của bot, tính trên giá khớp thật của người dùng, làm tròn đồng. Thiếu phần trăm
+    nào trong `guard` (hoặc mức rơi ngoài khoảng cho phép) thì bỏ mốc đó. Đỉnh của mốc bám đỉnh để job điền."""
+    guard = signal.guard or {}
+
+    def level(key: str) -> int | None:
+        pct = guard.get(key)
+        if isinstance(pct, bool) or not isinstance(pct, int | float):
+            return None
+        price = _round(price_vnd * (1 + pct / 100))
+        return price if 0 < price <= MAX_PRICE_VND else None
+
+    alerts = []
+    for kind, key in (("stop_loss", "stop_loss_pct"), ("take_profit", "take_profit_pct")):
+        price = level(key)
+        if price is not None:
+            alerts.append(
+                _put_alert(session, user_id, signal.symbol, kind, price_vnd=price, signal_id=signal.id)
+            )
+    start, trail_pct = level("trail_after_pct"), guard.get("trailing_pct")
+    if start is not None and _trail_pct_ok(trail_pct):
+        alerts.append(
+            _put_alert(
+                session,
+                user_id,
+                signal.symbol,
+                "trailing",
+                start_price_vnd=start,
+                trail_pct=round(float(trail_pct), 2),
+                signal_id=signal.id,
+            )
+        )
+    return alerts
+
+
+def _get_alert(session: Session, user_id: int, alert_id: int) -> StockAlert:
+    alert = session.scalar(select(StockAlert).where(StockAlert.id == alert_id, StockAlert.user_id == user_id))
+    if alert is None:
+        raise NotFoundError("Không tìm thấy mốc canh giá này.")
+    return alert
+
+
+def get_alert(session: Session, user: UserContext, alert_id: int) -> dict:
+    return serialize_alert(_get_alert(session, user.user_id, alert_id))
+
+
+def delete_alert(session: Session, user: UserContext, alert_id: int) -> int:
+    """Xóa hẳn một mốc. Với mốc đang canh đây là hủy; mốc đã chạm hoặc đã hủy thì là xóa khỏi lịch sử."""
+    alert = _get_alert(session, user.user_id, alert_id)
+    session.delete(alert)
+    session.flush()
+    return alert_id
+
+
+def alert_message(alert: StockAlert, price_vnd: int, holding: dict | None) -> str:
+    """Tin báo một mốc vừa chạm: chỉ thuật lại mốc người dùng đã đặt và giá, không khuyên bán."""
+    label = ALERT_LABEL[alert.kind]
+    if alert.kind == "trailing":
+        head = (
+            f"{alert.symbol} vừa chạm mốc {label} đại ca đã đặt: đỉnh {format_vnd(alert.peak_price_vnd)}, rơi "
+            f"{_format_pct(float(alert.trail_pct))} là {format_vnd(alert_trigger_price(alert))}; giá hiện tại "
+            f"{format_vnd(price_vnd)}."
+        )
+    else:
+        head = (
+            f"{alert.symbol} vừa chạm mốc {label} {format_vnd(alert.price_vnd)} đại ca đã đặt: giá hiện tại "
+            f"{format_vnd(price_vnd)}."
+        )
+    paragraphs = [head]
+    if holding is not None:
+        line = (
+            f"Sổ thật của đại ca đang giữ {holding['shares']} cổ phiếu {alert.symbol}, giá vốn "
+            f"{format_vnd(holding['avg_price_vnd'])}"
+        )
+        if holding["pnl_vnd"] is not None:
+            word = "tạm lãi" if holding["pnl_vnd"] >= 0 else "tạm lỗ"
+            line += f", {word} {format_vnd(abs(holding['pnl_vnd']))}"
+            if holding["pnl_pct"] is not None:
+                line += f" ({_format_pct(holding['pnl_pct'], signed=True)})"
+        paragraphs.append(line + ".")
+        paragraphs.append("Trợ lý chỉ báo, không đặt lệnh. Nếu đại ca đã bán thì bấm Đã bán để ghi sổ.")
+    else:
+        paragraphs.append("Trợ lý chỉ báo, không đặt lệnh.")
+    return "\n\n".join(paragraphs)
+
+
+def alert_actions(alert: StockAlert, held: bool) -> list[dict]:
+    """Nút trả lời (app gửi `value` thành một tin chat, có số mốc) và nút mở màn hình mã. Đang giữ mã thì có đủ
+    ba nút Đã bán, Giữ tiếp, Hỏi thêm; mốc của mã chưa giữ thì chỉ còn Hỏi thêm."""
+    symbol, ref = alert.symbol, f"mốc canh giá số {alert.id}"
+    options = [(f"Hỏi thêm về {symbol}", f"Cho tôi xem số liệu về mã {symbol} ({ref})")]
+    if held:
+        options = [
+            ("Đã bán", f"Tôi đã bán {symbol} theo {ref}"),
+            ("Giữ tiếp", f"Tôi giữ tiếp {symbol}, bỏ qua {ref}"),
+            *options,
+        ]
+    actions = [
+        act.choices(f"Mốc {ALERT_LABEL[alert.kind]} {symbol}", options),
+        act.open_screen(f"Mở {symbol}", SCREEN_SYMBOL, {"symbol": symbol}),
+    ]
+    return [{"id": f"a{i + 1}", **a} for i, a in enumerate(actions)]
+
+
+def _notify_alert(
+    session: Session, user: UserContext, alert: StockAlert, price_vnd: int, holding: dict | None
+) -> int:
+    note = (
+        f"(Hệ thống) Mốc canh giá số {alert.id} (alert_id={alert.id}, {ALERT_LABEL[alert.kind]}) của mã "
+        f"{alert.symbol} do người dùng đặt vừa chạm ở giá {format_vnd(price_vnd)}. Trợ lý chỉ báo, không đặt lệnh, "
+        "không khuyên bán. Người dùng nói đã bán thì hỏi số cổ phiếu và giá khớp thật rồi ghi bằng "
+        "record_stock_trade; nói giữ tiếp thì không cần ghi gì."
+    )
+    return chat_service.post_report(
+        session,
+        user.user_id,
+        _report_conversation(session, user),
+        note,
+        alert_message(alert, price_vnd, holding),
+        alert_actions(alert, holding is not None),
+        model=ALERT_MODEL,
+    )
+
+
+def check_alerts(session: Session, user: UserContext, board: list[dict]) -> dict:
+    """So các mốc đang canh của một người với bảng giá của cổng: cập nhật đỉnh của mốc bám đỉnh, mốc nào chạm
+    thì thành `triggered` (ghi lúc chạm, giá lúc chạm) và báo một tin vào phiên Chứng khoán. Mốc đã chạm không
+    còn `active` nên không báo lặp; mã không có giá trên bảng thì bỏ qua. Người gọi commit.
+    Trả `{checked, triggered}`."""
+    index = _board_index(board)
+    alerts = list(
+        session.scalars(
+            select(StockAlert)
+            .where(StockAlert.user_id == user.user_id, StockAlert.status == "active")
+            .order_by(StockAlert.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    )
+    positions: dict[str, Position] | None = None
+    now = clock.now()
+    checked = triggered = 0
+    for alert in alerts:
+        row = index.get(alert.symbol) or {}
+        price = to_int(row.get("price"))
+        if price is None or price <= 0:
+            continue
+        checked += 1
+        if not apply_price(alert, price):
+            continue
+        alert.status, alert.triggered_at, alert.triggered_price_vnd = "triggered", now, price
+        session.flush()
+        if positions is None:
+            positions = replay(_ledger_rows(session, user.user_id)).positions
+        pos = positions.get(alert.symbol)
+        holding = _holding(alert.symbol, pos, price, row.get("name")) if pos and pos.shares > 0 else None
+        _notify_alert(session, user, alert, price, holding)
+        triggered += 1
+    session.flush()
+    return {"checked": checked, "triggered": triggered}
+
+
+def users_with_active_alerts(session: Session) -> list[int]:
+    """Người dùng còn mốc đang canh (job chỉ gọi cổng số liệu khi danh sách này không rỗng)."""
+    return list(
+        session.scalars(
+            select(StockAlert.user_id)
+            .where(StockAlert.status == "active")
+            .distinct()
+            .order_by(StockAlert.user_id)
+        )
+    )
+
+
 # ---------- Đồng bộ tín hiệu từ cổng ----------
 
 
@@ -774,8 +1153,9 @@ def _card(build) -> dict:
 
 
 def overview_card(session: Session, user: UserContext) -> dict:
-    """Màn chính: chỉ số, phiên, các bot, bảng giá (thêm `held_shares` số cổ phiếu thật đang giữ), danh mục thật
-    và số tín hiệu mới. Số của bot giữ nguyên dạng cổng trả (tiền đồng, thời gian giây epoch)."""
+    """Màn chính: chỉ số, phiên, các bot, bảng giá (thêm `held_shares` số cổ phiếu thật đang giữ), danh mục thật,
+    số tín hiệu mới và số mốc canh giá đang canh. Số của bot giữ nguyên dạng cổng trả (tiền đồng, thời gian giây
+    epoch)."""
 
     def build() -> dict:
         raw = client.fetch_overview()
@@ -789,6 +1169,7 @@ def overview_card(session: Session, user: UserContext) -> dict:
             "board": [{**row, "held_shares": held.get(row.get("symbol"), 0)} for row in board],
             "portfolio": portfolio,
             "new_signals": count_new_signals(session, user.user_id),
+            "active_alerts": count_active_alerts(session, user.user_id),
         }
 
     return _card(build)
@@ -798,12 +1179,13 @@ def my_holding(session: Session, user_id: int, symbol: str, price, name: str | N
     pos = replay(_ledger_rows(session, user_id)).positions.get(symbol)
     if pos is None or pos.shares <= 0:
         return None
-    return _holding(symbol, pos, to_int(price), name)
+    alerts = active_alerts_by_symbol(session, user_id, symbol).get(symbol)
+    return _holding(symbol, pos, to_int(price), name, alerts)
 
 
 def symbol_card(session: Session, user: UserContext, symbol: str) -> dict:
-    """Màn một mã: nguyên hồ sơ của cổng, thêm `my` (phần đang giữ thật, null nếu không giữ) và `signals`
-    (10 tín hiệu gần nhất của mã)."""
+    """Màn một mã: nguyên hồ sơ của cổng, thêm `my` (phần đang giữ thật, null nếu không giữ), `signals`
+    (10 tín hiệu gần nhất của mã) và `alerts` (mốc canh giá đang canh của mã, kể cả khi chưa giữ)."""
     symbol = normalize_symbol(symbol)
 
     def build() -> dict:
@@ -812,6 +1194,7 @@ def symbol_card(session: Session, user: UserContext, symbol: str) -> dict:
             **raw,
             "my": my_holding(session, user.user_id, symbol, raw.get("price"), raw.get("name")),
             "signals": list_signals(session, user, status="all", limit=10, symbol=symbol),
+            "alerts": active_alerts_by_symbol(session, user.user_id, symbol).get(symbol, []),
         }
 
     return _card(build)

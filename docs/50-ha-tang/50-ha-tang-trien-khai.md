@@ -337,18 +337,18 @@ Bot giả lập là dịch vụ riêng ở kho `botgiaolap` (ngoài kho này): c
 
 **Máy cá nhân (đang chạy):** bot chạy trên máy ở cổng 8790; `docker-compose.dev.yml` đã đặt sẵn `STOCK_FEED_URL` nên chỉ cần `FEATURE_STOCK=true` trong `.env` rồi chạy migration `0030_stock`. Bot ở máy cá nhân không đặt khóa nên `STOCK_FEED_KEY` để trống. Giao diện chạy bằng dữ liệu giả (`app/src/mocks/stock-handlers.ts`): cờ `stock` bật mặc định, chọn cờ bằng `localStorage` `troly.mock.features` (ví dụ `gym,connectors,zalo_bridge,stock`).
 
-**VPS: chưa triển khai, chờ người dùng duyệt** việc đặt thêm một container lên VPS dùng chung (QĐ-28). Dự kiến:
+**VPS: đã triển khai ngày 04/12/2026** (người dùng duyệt việc đặt thêm container lên VPS dùng chung):
 
-| Mục | Dự kiến |
+| Mục | Đang chạy |
 |---|---|
-| Chạy | Compose riêng trong kho `botgiaolap`, tệp `docker-compose.vps.yml`, dự án `botgiaolap`, một container `botgiaolap`; chỉ chạy phần chứng khoán |
+| Chạy | Thư mục `/opt/botgiaolap`, compose riêng của kho `botgiaolap` (tệp `docker-compose.vps.yml`, dự án `botgiaolap`), một container `botgiaolap`; chỉ chạy phần chứng khoán |
 | Mạng | Gắn vào mạng ngoài `troly_troly_edge` (mạng `troly_edge` của dự án `troly`); **không mở cổng nào ra máy hay ra Internet**, không thêm đường nào vào Cloudflare Tunnel |
-| Trợ lý gọi | `STOCK_FEED_URL=http://botgiaolap:8790/api/ck/feed` trong `/opt/troly/.env`, cùng `FEATURE_STOCK=true` |
-| Khóa | Một khóa dài ngẫu nhiên dùng chung: `BOT_FEED_KEY` trong `.env` của bot, `STOCK_FEED_KEY` trong `/opt/troly/.env`; thiếu `BOT_FEED_KEY` thì compose của bot không chạy |
+| Trợ lý gọi | `STOCK_FEED_URL=http://botgiaolap:8790/api/ck/feed` và `FEATURE_STOCK=true` trong `/opt/troly/.env`; trợ lý bản `ac15284` |
+| Khóa | Một khóa dài ngẫu nhiên dùng chung: `BOT_FEED_KEY` trong `/opt/botgiaolap/.env` trùng `STOCK_FEED_KEY` trong `/opt/troly/.env`; thiếu `BOT_FEED_KEY` thì compose của bot không chạy |
 | Tài nguyên | Giới hạn trong tệp compose của bot: 0,5 CPU, 512 MB RAM; log tối đa 3 tệp 10 MB |
-| Bot hỏi Claude | Tệp `claude-cli.env` của bot (không bắt buộc); thiếu thì các bot cần Claude đứng chờ, bot khác vẫn chạy |
+| Bot hỏi Claude | Tệp `claude-cli.env` của bot **chưa có**, nên hai bot dùng Claude đang đứng chờ, các bot khác vẫn chạy. Chờ người dùng cấp đăng nhập Claude cho container bot |
 
-Thứ tự khi được duyệt: dựng container bot trước, rồi đặt ba biến trong `/opt/troly/.env`, deploy troly (migration `0030_stock`), kiểm `GET /stock/overview` trả `status = ok`. Bản app có màn Chứng khoán cần cài riêng lên điện thoại; phần thông báo tín hiệu không cần bản APK mới (`30-app-android.md`).
+Còn lại: phát hành app 1.2.0 (bản có màn Chứng khoán); phần thông báo tín hiệu không cần bản APK mới (`30-app-android.md`). Mốc canh giá (QĐ-72, migration `0031_stock_alert`, job `check_stock_alerts`) chưa có trên VPS, chờ commit và triển khai lần hai; không cần biến môi trường mới.
 
 ## 4. Dữ liệu cần
 

@@ -58,7 +58,8 @@ def test_overview_joins_feed_with_real_ledger(auth_client, db, user, feed):
     card = _data(auth_client.get(f"{BASE}/overview"))
     assert (card["status"], card["message"]) == ("ok", None)
     data = card["data"]
-    assert set(data) == {"index", "session", "bots", "board", "portfolio", "new_signals"}
+    assert set(data) == {"index", "session", "bots", "board", "portfolio", "new_signals", "active_alerts"}
+    assert data["active_alerts"] == 0
     assert data["index"] == {"value": 1659.55, "change_pct": 0.59} and data["session"]["live"] is True
     assert data["bots"][0]["id"] == "chuyen-gia" and data["bots"][0]["positions"][0]["symbol"] == "FRT"
     held = {row["symbol"]: row["held_shares"] for row in data["board"]}
@@ -126,7 +127,9 @@ def test_symbol_card_adds_my_holding_and_signals(auth_client, db, user, feed):
         "value_vnd": 1_609_000,
         "pnl_vnd": 36_645,
         "pnl_pct": 2.33,
+        "alerts": [],
     }
+    assert data["alerts"] == []
     assert len(data["signals"]) == 10 and {s["symbol"] for s in data["signals"]} == {"FRT"}
     assert data["signals"][0]["levels"]["stop_price_vnd"] == 145992
 
@@ -282,6 +285,9 @@ def test_only_owner_can_use_stock(client, user, feed, db):
         ("post", "/cash"),
         ("post", "/signals/1/skip"),
         ("delete", "/trades/1"),
+        ("get", "/alerts"),
+        ("post", "/alerts"),
+        ("delete", "/alerts/1"),
     ):
         resp = getattr(client, method)(BASE + path, headers=member_h)
         assert resp.status_code == 403, path
@@ -296,7 +302,8 @@ def test_only_owner_can_use_stock(client, user, feed, db):
     names = {d["name"] for d in get_tool_definitions("owner")}
     stock_tools = {
         "get_stock_overview", "get_stock_symbol", "list_stock_signals", "decide_stock_signal",
-        "record_stock_trade", "record_stock_cash", "get_stock_portfolio",
+        "record_stock_trade", "record_stock_cash", "get_stock_portfolio", "set_stock_alert",
+        "list_stock_alerts", "cancel_stock_alert",
     }  # fmt: skip
     assert stock_tools <= names
     assert stock_tools.isdisjoint({d["name"] for d in get_tool_definitions("member")})

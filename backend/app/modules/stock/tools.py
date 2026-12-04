@@ -1,8 +1,9 @@
 """Công cụ AI của Chứng khoán (chỉ chủ tài khoản, nhóm `stock` trong `core.accounts.OWNER_ONLY_GROUPS`).
 
-Đọc: tổng quan, hồ sơ một mã, tín hiệu, danh mục thật. Ghi: quyết một tín hiệu, ghi lệnh thật, ghi nạp rút. Sổ
-thật là lệnh người dùng tự đặt ở công ty chứng khoán rồi kể lại; không công cụ nào đặt lệnh. Mô tả công cụ dặn
-model chỉ thuật lại số liệu và việc bot giả lập đã làm, không khuyên mua bán.
+Đọc: tổng quan, hồ sơ một mã, tín hiệu, danh mục thật, mốc canh giá. Ghi: quyết một tín hiệu, ghi lệnh thật,
+ghi nạp rút, đặt và hủy mốc canh giá. Sổ thật là lệnh người dùng tự đặt ở công ty chứng khoán rồi kể lại; không
+công cụ nào đặt lệnh. Mốc canh giá chỉ để trợ lý báo khi giá chạm, không bán hộ. Mô tả công cụ dặn model chỉ thuật
+lại số liệu và việc bot giả lập đã làm, không khuyên mua bán, không khuyên mức giá.
 """
 
 from datetime import datetime
@@ -33,6 +34,13 @@ NOTE = (
     "Số của bot là giả lập (tiền giả lập, giá thật); sổ thật là lệnh người dùng tự ghi. Chỉ thuật lại số liệu, "
     "không khuyên mua bán; người dùng tự quyết."
 )
+ALERT_RULE = (
+    "Mốc canh giá chỉ để trợ lý báo vào chat khi giá chạm mốc; trợ lý không bán hộ, không đặt lệnh. Muốn tự động "
+    "bán thì người dùng đặt lệnh điều kiện trên app công ty chứng khoán với cùng mức giá, nhắc điều này khi đặt "
+    "mốc. Không khuyên mức giá, không gợi ý đặt mốc ở đâu, không nói nên bán: người dùng tự chọn mốc. Nếu được "
+    "hỏi thì chỉ thuật lại mốc bán của bot giả lập như một số liệu. Mọi con số lấy từ công cụ."
+)
+ALERT_STATUS_LABEL = {"active": "dang_canh", "triggered": "da_cham", "cancelled": "da_huy"}
 STATUS_LABEL = {"new": "moi", "followed": "da_lam_theo", "skipped": "bo_qua", "expired": "het_han"}
 SIDE_LABEL = {"buy": "mua", "sell": "bán"}
 OPEN_MAIN = ("Mở Chứng khoán", service.SCREEN_MAIN)
@@ -129,9 +137,34 @@ def _trade_brief(t: dict, tz: str) -> dict:
     }
 
 
-def _holding_brief(h: dict | None) -> dict | None:
+def _alert_brief(a: dict, tz: str) -> dict:
+    """Một mốc canh giá cho model; trường không áp dụng cho loại mốc thì bỏ."""
+    trailing = a["kind"] == "trailing"
+    return _compact(
+        {
+            "alert_id": a["id"],
+            "ma": a["symbol"],
+            "loai": service.ALERT_LABEL[a["kind"]],
+            "gia_moc_vnd": a["price_vnd"],
+            "gia_bat_dau_bam_vnd": a["start_price_vnd"],
+            "roi_tu_dinh_pct": a["trail_pct"],
+            "dinh_da_thay_vnd": a["peak_price_vnd"],
+            "dang_bam": (a["trigger_price_vnd"] is not None) if trailing else None,
+            "muc_se_bao_vnd": a["trigger_price_vnd"],
+            "trang_thai": ALERT_STATUS_LABEL[a["status"]],
+            "cham_luc": _when(a["triggered_at"], tz),
+            "gia_luc_cham_vnd": a["triggered_price_vnd"],
+            "dat_theo_signal_id": a["signal_id"],
+            "ghi_chu": a["note"],
+        }
+    )
+
+
+def _holding_brief(h: dict | None, tz: str | None = None) -> dict | None:
+    """`tz` có thì kèm các mốc canh giá đang canh của mã."""
     if h is None:
         return None
+    alerts = {"moc_canh_gia": [_alert_brief(a, tz) for a in h.get("alerts") or []]} if tz else {}
     return {
         "ma": h["symbol"],
         "ten": h["name"],
@@ -142,14 +175,15 @@ def _holding_brief(h: dict | None) -> dict | None:
         "gia_tri_vnd": h["value_vnd"],
         "lai_lo_vnd": h["pnl_vnd"],
         "lai_lo_pct": h["pnl_pct"],
+        **alerts,
     }
 
 
-def _portfolio_brief(p: dict) -> dict:
+def _portfolio_brief(p: dict, tz: str) -> dict:
     return {
         "da_nap_tru_rut_vnd": p["deposited_vnd"],
         "tien_mat_vnd": p["cash_vnd"],
-        "dang_giu": [_holding_brief(h) for h in p["holdings"]],
+        "dang_giu": [_holding_brief(h, tz) for h in p["holdings"]],
         "gia_tri_co_phieu_vnd": p["holdings_value_vnd"],
         "tong_tai_san_vnd": p["total_value_vnd"],
         "lai_lo_vnd": p["pnl_vnd"],
@@ -195,6 +229,46 @@ class DecideSignalInput(BaseModel):
     fee_vnd: int | None = Field(description="Phí và thuế người dùng nói; null thì tính mặc định")
     traded_at: datetime | None = Field(description="Lúc khớp, ISO 8601 có múi giờ; null là bây giờ")
     note: str | None
+    create_alerts: bool | None = Field(
+        description=(
+            "true chỉ khi người dùng nói muốn đặt luôn mốc canh giá theo mốc bán của bot (ba mốc tính trên giá "
+            "khớp thật); null hoặc false là không đặt"
+        )
+    )
+
+
+class SetAlertInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    symbol: str = Field(description="Mã chứng khoán trong rổ VN100, ví dụ HPG")
+    kind: Literal["stop_loss", "take_profit", "trailing"] = Field(
+        description=(
+            "stop_loss: dừng lỗ, báo khi giá xuống tới mốc; take_profit: chốt lời, báo khi giá lên tới mốc; "
+            "trailing: bám đỉnh, báo khi giá rơi một số phần trăm từ đỉnh"
+        )
+    )
+    price_vnd: int | None = Field(
+        description="Giá mốc người dùng chọn, đồng (17,82 = 17820); dùng cho stop_loss và take_profit"
+    )
+    start_price_vnd: int | None = Field(
+        description="Giá bắt đầu bám đỉnh người dùng chọn, đồng; chỉ dùng cho trailing"
+    )
+    trail_pct: float | None = Field(
+        description="Rơi bao nhiêu phần trăm từ đỉnh thì báo, từ 1 tới 50; chỉ dùng cho trailing"
+    )
+    note: str | None
+
+
+class ListAlertsInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: Literal["active", "triggered", "cancelled", "all"] | None = Field(
+        description="active: đang canh; triggered: đã chạm; cancelled: đã hủy; null là active"
+    )
+    symbol: str | None = Field(description="Chỉ mốc của một mã; null là mọi mã")
+
+
+class CancelAlertInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    alert_id: int = Field(description="Số mốc canh giá (từ list_stock_alerts hoặc tin báo mốc)")
 
 
 class RecordTradeInput(BaseModel):
@@ -272,8 +346,9 @@ def run_overview(ctx: ToolContext, data: EmptyInput) -> ToolOutput:
         "bot_gia_lap": [_bot_brief(b) for b in raw.get("bots") or []],
         "tang_manh_nhat": [_mover(r) for r in reversed(ranked[-MAX_MOVERS:])],
         "giam_manh_nhat": [_mover(r) for r in ranked[:MAX_MOVERS]],
-        "danh_muc_that": _portfolio_brief(portfolio),
+        "danh_muc_that": _portfolio_brief(portfolio, ctx.user.timezone),
         "tin_hieu_chua_quyet": service.count_new_signals(ctx.session, ctx.user.user_id),
+        "moc_canh_gia_dang_canh": service.count_active_alerts(ctx.session, ctx.user.user_id),
         "ghi_chu": NOTE,
     }
     return ToolOutput(result=result, actions=[act.open_screen(*OPEN_MAIN)])
@@ -347,6 +422,7 @@ def run_symbol(ctx: ToolContext, data: SymbolInput) -> ToolOutput:
     tz = ctx.user.timezone
     mine = service.my_holding(ctx.session, ctx.user.user_id, symbol, raw.get("price"), raw.get("name"))
     signals = service.list_signals(ctx.session, ctx.user, status="all", limit=3, symbol=symbol)
+    alerts = service.list_alerts(ctx.session, ctx.user, status="active", symbol=symbol)
     result = {
         "ma": symbol,
         "ten": raw.get("name"),
@@ -403,6 +479,7 @@ def run_symbol(ctx: ToolContext, data: SymbolInput) -> ToolOutput:
             for h in raw.get("holders") or []
         ],
         "so_that_dang_giu": _holding_brief(mine),
+        "moc_canh_gia_dang_canh": [_alert_brief(a, tz) for a in alerts],
         "tin_hieu_gan_day": [_signal_brief(s, tz) for s in signals],
         "ghi_chu": NOTE,
     }
@@ -431,7 +508,7 @@ def run_portfolio(ctx: ToolContext, data: EmptyInput) -> ToolOutput:
     tz = ctx.user.timezone
     recent = service.list_trades(ctx.session, ctx.user, limit=5)
     result = {
-        **_portfolio_brief(portfolio),
+        **_portfolio_brief(portfolio, tz),
         "lenh_gan_day": [_trade_brief(t, tz) for t in recent],
         "ghi_chu": (
             "Sổ thật do người dùng tự ghi. co_gia_hien_tai false nghĩa là chưa lấy được giá thị trường, các số "
@@ -468,16 +545,81 @@ def run_decide_signal(ctx: ToolContext, data: DecideSignalInput) -> ToolOutput:
             "fee_vnd": data.fee_vnd,
             "traded_at": _aware(data.traded_at, tz),
             "note": data.note,
+            "create_alerts": bool(data.create_alerts),  # trong chat chỉ đặt mốc khi người dùng nói rõ
         },
     )
+    note = "Đã ghi lệnh vào sổ thật. Đây chỉ là ghi sổ, trợ lý không đặt lệnh."
+    if out["alerts"]:
+        note += " Đã đặt mốc canh giá theo mốc bán của bot, tính trên giá khớp thật. " + service.ALERT_NOTICE
     return ToolOutput(
         result={
             "da_ghi": "da_lam_theo",
             "tin_hieu": _signal_brief(out["signal"], tz),
             "lenh_that": _trade_brief(out["trade"], tz),
-            "ghi_chu": "Đã ghi lệnh vào sổ thật. Đây chỉ là ghi sổ, trợ lý không đặt lệnh.",
+            "moc_canh_gia_da_dat": [_alert_brief(a, tz) for a in out["alerts"]],
+            "ghi_chu": note,
         },
         actions=[_open_symbol(out["trade"]["symbol"])],
+    )
+
+
+def _will_trigger_now(alert: dict, price: int | None) -> bool | None:
+    """Mốc dừng lỗ, chốt lời đặt ở phía đã qua của giá hiện tại thì lần kiểm tới sẽ báo ngay."""
+    if price is None or alert["kind"] == "trailing":
+        return None
+    return price <= alert["price_vnd"] if alert["kind"] == "stop_loss" else price >= alert["price_vnd"]
+
+
+def run_set_alert(ctx: ToolContext, data: SetAlertInput) -> ToolOutput:
+    label = service.ALERT_LABEL[data.kind]
+    if data.kind == "trailing" and (data.start_price_vnd is None or data.trail_pct is None):
+        raise AiError(
+            "VALIDATION_ERROR",
+            "Chưa đặt được mốc bám đỉnh: cần giá bắt đầu bám và mức rơi phần trăm từ đỉnh do người dùng chọn. Hỏi "
+            "lại người dùng, không tự đề xuất con số.",
+        )
+    if data.kind != "trailing" and data.price_vnd is None:
+        raise AiError(
+            "VALIDATION_ERROR",
+            f"Chưa đặt được mốc {label}: cần giá mốc do người dùng chọn. Hỏi lại người dùng, không tự đề xuất "
+            "mức giá.",
+        )
+    alert = _call(service.create_alert, ctx.session, ctx.user, data.model_dump())
+    price = service.current_price(alert["symbol"])
+    result = {
+        "da_dat": _alert_brief(alert, ctx.user.timezone),
+        "gia_hien_tai_vnd": price,
+        "se_bao_ngay_lan_kiem_toi": _will_trigger_now(alert, price),
+        "ghi_chu": (
+            "Mốc cũ cùng loại của mã (nếu có) đã được thay. Job kiểm giá mỗi 2 phút trong giờ có giá. "
+            + service.ALERT_NOTICE
+        ),
+    }
+    return ToolOutput(result=_compact(result), actions=[_open_symbol(alert["symbol"])])
+
+
+def run_list_alerts(ctx: ToolContext, data: ListAlertsInput) -> ToolOutput:
+    items = _call(
+        service.list_alerts, ctx.session, ctx.user, status=data.status or "active", symbol=data.symbol or None
+    )
+    tz = ctx.user.timezone
+    return ToolOutput(
+        result={"moc_canh_gia": [_alert_brief(a, tz) for a in items], "ghi_chu": service.ALERT_NOTICE},
+        actions=[act.open_screen(*OPEN_MAIN)],
+    )
+
+
+def run_cancel_alert(ctx: ToolContext, data: CancelAlertInput) -> ToolOutput:
+    alert = _call(service.get_alert, ctx.session, ctx.user, data.alert_id)
+    if alert["status"] != "active":
+        state = "đã chạm" if alert["status"] == "triggered" else "đã hủy"
+        raise AiError(
+            "CONFLICT", f"Mốc canh giá số {alert['id']} {state} rồi, không còn canh nên không cần hủy."
+        )
+    _call(service.delete_alert, ctx.session, ctx.user, data.alert_id)
+    return ToolOutput(
+        result={"da_huy": _alert_brief({**alert, "status": "cancelled"}, ctx.user.timezone)},
+        actions=[_open_symbol(alert["symbol"])],
     )
 
 
@@ -556,7 +698,9 @@ TOOLS = [
             "người dùng báo đã tự đặt lệnh trên app công ty chứng khoán; cần shares và price_vnd là số người dùng "
             "khớp thật, thiếu thì hỏi lại người dùng chứ không lấy số của bot; công cụ ghi một lệnh vào sổ thật "
             "và nối với tín hiệu. Chỉ gọi khi chính người dùng nói đã làm theo hoặc bỏ qua. Trợ lý không đặt "
-            "lệnh, chỉ ghi sổ. Tín hiệu đã quyết thì không quyết lại được. " + NEUTRAL_RULE
+            "lệnh, chỉ ghi sổ. Tín hiệu đã quyết thì không quyết lại được. Với tín hiệu mua, người dùng muốn thì "
+            "đặt luôn mốc canh giá theo mốc bán của bot (create_alerts); mốc chỉ để báo, trợ lý không tự bán. "
+            + NEUTRAL_RULE
         ),
         input_model=DecideSignalInput,
         run=run_decide_signal,
@@ -596,6 +740,41 @@ TOOLS = [
         ),
         input_model=EmptyInput,
         run=run_portfolio,
+        phase=4,
+    ),
+    ToolSpec(
+        name="set_stock_alert",
+        label="Đang đặt mốc canh giá",
+        description=(
+            "Đặt một mốc canh giá cho một mã trong rổ VN100 theo đúng con số người dùng nói: dừng lỗ (báo khi giá "
+            "xuống tới mốc), chốt lời (báo khi giá lên tới mốc) hoặc bám đỉnh (giá bắt đầu bám và phần trăm rơi từ "
+            "đỉnh). Mỗi mã mỗi loại một mốc, đặt lại thì thay mốc cũ; đặt được cả khi chưa giữ mã. Chỉ gọi khi "
+            "người dùng nói rõ mã, loại mốc và con số; thiếu thì hỏi lại. " + ALERT_RULE
+        ),
+        input_model=SetAlertInput,
+        run=run_set_alert,
+        phase=4,
+    ),
+    ToolSpec(
+        name="list_stock_alerts",
+        label="Đang xem mốc canh giá",
+        description=(
+            "Liệt kê mốc canh giá người dùng đã đặt: đang canh, đã chạm (kèm lúc chạm và giá lúc chạm) hoặc đã hủy; "
+            "mốc bám đỉnh có đỉnh đã thấy và mức sẽ báo. Dùng để tìm alert_id. " + ALERT_RULE
+        ),
+        input_model=ListAlertsInput,
+        run=run_list_alerts,
+        phase=4,
+    ),
+    ToolSpec(
+        name="cancel_stock_alert",
+        label="Đang hủy mốc canh giá",
+        description=(
+            "Hủy một mốc canh giá đang canh khi người dùng bảo bỏ mốc đó. Mốc đã chạm hoặc đã hủy thì không cần "
+            "hủy. " + ALERT_RULE
+        ),
+        input_model=CancelAlertInput,
+        run=run_cancel_alert,
         phase=4,
     ),
 ]
