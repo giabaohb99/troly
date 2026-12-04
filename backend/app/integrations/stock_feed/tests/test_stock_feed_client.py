@@ -6,7 +6,7 @@ import pytest
 from app.core.config import get_settings
 from app.integrations.stock_feed import client
 
-KEY = "khoa-chung-khoan-gia-123"
+KEY = "khoa-chung-khoan-gia-123"  # gitleaks:allow (khóa giả cho bài kiểm)
 
 
 @pytest.fixture

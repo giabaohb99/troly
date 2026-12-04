@@ -9,7 +9,7 @@ from app.core import clock
 from app.core.config import get_settings
 from app.integrations.stock_feed import client
 
-KEY = "khoa-chung-khoan-gia-123"
+KEY = "khoa-chung-khoan-gia-123"  # gitleaks:allow (khóa giả cho bài kiểm)
 NOW = datetime(2026, 12, 4, 3, 0, tzinfo=UTC)  # 10:00 giờ Việt Nam
 GUARD = {
     "stop_loss_pct": -7,
