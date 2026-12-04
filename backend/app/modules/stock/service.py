@@ -863,8 +863,8 @@ def create_alert(session: Session, user: UserContext, data: dict) -> dict:
     row = _board_index(client.fetch_overview().get("board")).get(symbol)
     if row is None:
         raise ValidationError(
-            f"Mã {symbol} không thuộc rổ VN100 của cổng số liệu nên không có giá để canh.",
-            fields={"symbol": "Mã không thuộc rổ VN100 đang theo dõi."},
+            f"Mã {symbol} không thuộc rổ cổ phiếu của cổng số liệu nên không có giá để canh.",
+            fields={"symbol": "Mã không thuộc rổ cổ phiếu đang theo dõi."},
         )
     if kind == "trailing":
         price = to_int(row.get("price"))

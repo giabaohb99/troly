@@ -1,6 +1,6 @@
 """Cổng số liệu chứng khoán của bot giả lập (kho botgiaolap, `/api/ck/feed`): chỉ đọc.
 
-Ba đường: `/overview` (chỉ số, phiên, các bot, bảng giá rổ VN100), `/symbol/{MÃ}` (hồ sơ một mã), `/trades` (lệnh
+Ba đường: `/overview` (chỉ số, phiên, các bot, bảng giá rổ cổ phiếu), `/symbol/{MÃ}` (hồ sơ một mã), `/trades` (lệnh
 của bot, đọc dần theo id tăng). Bot chạy tiền giả lập trên giá thật; trợ lý chỉ đọc, không đặt lệnh ở đâu cả.
 
 `STOCK_FEED_URL` là gốc cổng (ví dụ `http://host.docker.internal:8790/api/ck/feed`); `STOCK_FEED_KEY` có thì gửi ở
@@ -46,7 +46,7 @@ class StockFeedUnavailable(AppError):
 class StockSymbolUnknown(AppError):
     status = 404
     code = "STOCK_SYMBOL_UNKNOWN"
-    message = "Mã này không thuộc rổ VN100 mà bot giả lập theo dõi."
+    message = "Mã này không thuộc rổ cổ phiếu mà bot giả lập theo dõi."
 
 
 def set_transport(transport: httpx.BaseTransport | None) -> None:

@@ -57,7 +57,7 @@ def test_symbol_is_cached_per_symbol_and_unknown_symbol_has_own_error(feed):
     assert [r.url.path for r in feed["calls"]] == ["/api/ck/feed/symbol/FRT"]
     with pytest.raises(client.StockSymbolUnknown) as err:
         client.fetch_symbol("XXX")
-    assert err.value.status == 404 and "rổ VN100" in err.value.message
+    assert err.value.status == 404 and "rổ cổ phiếu" in err.value.message
 
 
 def test_trades_are_not_cached_and_pass_cursor(feed):

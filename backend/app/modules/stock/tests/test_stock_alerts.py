@@ -163,7 +163,7 @@ def test_create_alert_rejects_bad_input(db, user, feed, data, field):
 def test_symbol_must_be_in_feed_basket_but_need_not_be_held(db, user, feed):
     with pytest.raises(ValidationError) as err:
         _alert(db, user, symbol="XYZ", price_vnd=10000)
-    assert "Mã XYZ không thuộc rổ VN100" in err.value.message and "không có giá để canh" in err.value.message
+    assert "Mã XYZ không thuộc rổ cổ phiếu" in err.value.message and "không có giá để canh" in err.value.message
     assert service.held_shares(db, user.user_id) == {}
     assert _alert(db, user, symbol="ACB", price_vnd=19000)["status"] == "active"  # canh giá mã chưa giữ
 
@@ -501,7 +501,7 @@ def test_alerts_api_crud_and_validation(auth_client, feed):
     outside = auth_client.post(
         f"{BASE}/alerts", json={"symbol": "XYZ", "kind": "stop_loss", "price_vnd": 10000}
     )
-    assert outside.status_code == 400 and "Mã XYZ không thuộc rổ VN100" in outside.json()["message"]
+    assert outside.status_code == 400 and "Mã XYZ không thuộc rổ cổ phiếu" in outside.json()["message"]
 
     assert _data(auth_client.delete(f"{BASE}/alerts/{newer['id']}")) == {"deleted": newer["id"]}
     assert auth_client.delete(f"{BASE}/alerts/{newer['id']}").status_code == 404
@@ -607,7 +607,7 @@ def test_set_alert_tool_asks_back_when_numbers_are_missing(db, user, feed, froze
         _run(
             db, user, "set_stock_alert", **{**base, "symbol": "XYZ", "kind": "stop_loss", "price_vnd": 10000}
         )
-    assert "không thuộc rổ VN100" in err.value.message
+    assert "không thuộc rổ cổ phiếu" in err.value.message
     with pytest.raises(AiError) as err:
         _run(
             db,

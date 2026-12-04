@@ -140,7 +140,7 @@ def test_symbol_card_adds_my_holding_and_signals(auth_client, db, user, feed):
 
 def test_symbol_card_errors(auth_client, feed):
     unknown = _data(auth_client.get(f"{BASE}/symbols/XXX"))
-    assert (unknown["status"], unknown["data"]) == ("error", None) and "rổ VN100" in unknown["message"]
+    assert (unknown["status"], unknown["data"]) == ("error", None) and "rổ cổ phiếu" in unknown["message"]
     bad = auth_client.get(f"{BASE}/symbols/khong-phai-ma")
     assert bad.status_code == 400 and "symbol" in bad.json()["data"]["fields"]
     feed["status"] = 502

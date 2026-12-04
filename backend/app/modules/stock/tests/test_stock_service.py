@@ -107,7 +107,7 @@ def test_portfolio_without_prices_keeps_cash_and_cost(db, user, frozen_clock):
         None,
     )
 
-    # Mã ngoài rổ VN100 không có giá trên bảng: cũng không cộng được tổng.
+    # Mã ngoài rổ cổ phiếu không có giá trên bảng: cũng không cộng được tổng.
     _trade(db, user, "buy", 10, 50000, symbol="XYZ")
     assert service.build_portfolio(db, user.user_id, BOARD)["prices_ok"] is False
 

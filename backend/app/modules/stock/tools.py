@@ -202,7 +202,7 @@ class EmptyInput(BaseModel):
 
 class SymbolInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    symbol: str = Field(description="Mã chứng khoán trong rổ VN100, ví dụ FPT, FRT, VCB")
+    symbol: str = Field(description="Mã chứng khoán trong rổ cổ phiếu, ví dụ FPT, FRT, VCB")
 
 
 class ListSignalsInput(BaseModel):
@@ -239,7 +239,7 @@ class DecideSignalInput(BaseModel):
 
 class SetAlertInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    symbol: str = Field(description="Mã chứng khoán trong rổ VN100, ví dụ HPG")
+    symbol: str = Field(description="Mã chứng khoán trong rổ cổ phiếu, ví dụ HPG")
     kind: Literal["stop_loss", "take_profit", "trailing"] = Field(
         description=(
             "stop_loss: dừng lỗ, báo khi giá xuống tới mốc; take_profit: chốt lời, báo khi giá lên tới mốc; "
@@ -658,7 +658,7 @@ TOOLS = [
         label="Đang xem chứng khoán",
         description=(
             "Tổng quan chứng khoán: VN-Index, trạng thái phiên, từng bot giả lập (vốn, tài sản, lãi lỗ, mã đang "
-            "giữ), mã tăng giảm mạnh nhất rổ VN100, danh mục thật người dùng tự ghi và số tín hiệu chưa quyết. "
+            "giữ), mã tăng giảm mạnh nhất rổ cổ phiếu, danh mục thật người dùng tự ghi và số tín hiệu chưa quyết. "
             + NEUTRAL_RULE
         ),
         input_model=EmptyInput,
@@ -669,7 +669,7 @@ TOOLS = [
         name="get_stock_symbol",
         label="Đang xem mã chứng khoán",
         description=(
-            "Hồ sơ một mã trong rổ VN100: giá, chỉ báo kỹ thuật, số liệu cơ bản (P/E, ROE, tăng trưởng), điểm xếp "
+            "Hồ sơ một mã trong rổ cổ phiếu: giá, chỉ báo kỹ thuật, số liệu cơ bản (P/E, ROE, tăng trưởng), điểm xếp "
             "hạng so với cùng nhóm, đà giá, tiêu đề tin, nhận định của bot Claude, mỗi bot giả lập đang nghĩ gì "
             "về mã, bot nào đang giữ, phần người dùng đang giữ thật. Hỏi về một mã thì gọi công cụ này, không trả "
             "lời theo trí nhớ. " + NEUTRAL_RULE
@@ -746,7 +746,7 @@ TOOLS = [
         name="set_stock_alert",
         label="Đang đặt mốc canh giá",
         description=(
-            "Đặt một mốc canh giá cho một mã trong rổ VN100 theo đúng con số người dùng nói: dừng lỗ (báo khi giá "
+            "Đặt một mốc canh giá cho một mã trong rổ cổ phiếu theo đúng con số người dùng nói: dừng lỗ (báo khi giá "
             "xuống tới mốc), chốt lời (báo khi giá lên tới mốc) hoặc bám đỉnh (giá bắt đầu bám và phần trăm rơi từ "
             "đỉnh). Mỗi mã mỗi loại một mốc, đặt lại thì thay mốc cũ; đặt được cả khi chưa giữ mã. Chỉ gọi khi "
             "người dùng nói rõ mã, loại mốc và con số; thiếu thì hỏi lại. " + ALERT_RULE
