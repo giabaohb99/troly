@@ -71,6 +71,16 @@ export const queryKeys = {
     outbox: ['google', 'outbox'] as const,
     accounts: ['google', 'accounts'] as const,
   },
+  // Chứng khoán: số liệu bot giả lập, tín hiệu, sổ danh mục thật.
+  stock: {
+    all: ['stock'] as const,
+    overview: ['stock', 'overview'] as const,
+    symbol: (symbol: string) => ['stock', 'symbol', symbol] as const,
+    signals: (status: string) => ['stock', 'signals', status] as const,
+    portfolio: ['stock', 'portfolio'] as const,
+    trades: ['stock', 'trades'] as const,
+    cash: ['stock', 'cash'] as const,
+  },
   inbox: {
     all: ['inbox'] as const,
     conversations: (filters: Record<string, unknown>) => ['inbox', 'conversations', filters] as const,

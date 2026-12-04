@@ -44,6 +44,8 @@ const ReportPage = lazyPage(() => import('@/modules/report/pages/report-page').t
 const LibraryPage = lazyPage(() => import('@/modules/book/pages/library-page').then((m) => m.LibraryPage))
 const ReaderPage = lazyPage(() => import('@/modules/book/pages/reader-page').then((m) => m.ReaderPage))
 const GymPage = lazyPage(() => import('@/modules/gym/pages/gym-page').then((m) => m.GymPage))
+const StockPage = lazyPage(() => import('@/modules/stock/pages/stock-page').then((m) => m.StockPage))
+const StockSymbolPage = lazyPage(() => import('@/modules/stock/pages/stock-symbol-page').then((m) => m.StockSymbolPage))
 
 // 401, hoặc tài khoản bị khóa, hoặc phải đổi mật khẩu tạm (QĐ-62): hỏi lại phiên để RequireAuth xử lý.
 const AUTH_CODES = new Set(['ACCOUNT_DISABLED', 'PASSWORD_CHANGE_REQUIRED'])
@@ -144,6 +146,9 @@ export function App() {
                 <Route path="lich-trinh/:tripId" element={<TripPage />} />
                 <Route path="bao-cao" element={<ReportPage />} />
                 <Route path="sach" element={<LibraryPage />} />
+                {/* Chứng khoán: chỉ tài khoản chủ, khi máy chủ bật cờ stock. */}
+                <Route path="chung-khoan" element={<FeatureGate flag="stock" fallback="/"><StockPage /></FeatureGate>} />
+                <Route path="chung-khoan/:symbol" element={<FeatureGate flag="stock" fallback="/"><StockSymbolPage /></FeatureGate>} />
               </Route>
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />

@@ -10,9 +10,11 @@ export interface Features {
   // QĐ-62: tài khoản chủ (đại ca); người nhà thấy tắt Google, kết nối, Zalo, gym và không có màn Tài khoản.
   google: boolean
   owner: boolean
+  // Chứng khoán: chỉ tài khoản chủ, máy chủ bật cờ khi đã nối dịch vụ bot giả lập.
+  stock: boolean
 }
 
-export const FEATURES_OFF: Features = { gym: false, connectors: false, zalo_bridge: false, google: false, owner: false }
+export const FEATURES_OFF: Features = { gym: false, connectors: false, zalo_bridge: false, google: false, owner: false, stock: false }
 export const FEATURES_KEY = ['system', 'features'] as const
 
 export function readFeatures(status: unknown): Features {
@@ -25,6 +27,7 @@ export function readFeatures(status: unknown): Features {
     // Máy chủ cũ chưa có cờ google, owner: chỉ có một người dùng là chủ.
     google: raw.google !== false,
     owner: raw.owner !== false,
+    stock: raw.stock === true,
   }
 }
 

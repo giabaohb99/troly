@@ -50,6 +50,7 @@ Phần mở rộng tạo ở migration đầu: `unaccent`, `pg_trgm`, `citext`. 
 | `integrations/google/models.py` | `tab_google_account`, `tab_google_oauth_state`, `tab_google_sync_state`, `tab_google_outbox` | V1.4 |
 | `modules/trip` | `tab_trip`, `tab_trip_stop`, `tab_trip_option`, `tab_trip_fact`, `tab_place_cache`, `tab_route_cache` | V1.6 |
 | `modules/report` | `tab_export` | V1.7 |
+| `modules/stock` | `tab_stock_signal`, `tab_stock_trade`, `tab_stock_cash` (mục 3.17) | QĐ-70 |
 | `modules/health` | `tab_health_daily`: (cột chung), `local_date`, `steps`, `sleep_minutes`, `resting_heart_rate`; UQ `(user_id, local_date)` | V2 |
 
 Bỏ theo QĐ-27: `tab_audit_log`, `tab_consent`, `tab_app_release` (bản APK đọc từ tệp kê trên R2, `50-ha-tang-trien-khai.md` chốt), `tab_dev_job` (thiết kế khi tới V3).
@@ -120,6 +121,8 @@ Chỉ mục `(status, next_attempt_at) WHERE status = 'pending'`. Sự kiện m�
 | `trip.ride_break_minutes` | `90` |
 | `trip.speed_factor` | `1.2` |
 | `trip.ferries` | `[]`; tối đa 10 bến `{name, place_query, first_time (HH:MM), last_time (HH:MM), hotline, note, updated_at (YYYY-MM-DD)}`, giờ phà quen cho luật R3 (41 mục 5.4) |
+| `stock.notify_bots` | `["chuyen-gia"]`; tối đa 10 mã bot giả lập (chữ thường, số, gạch ngang). Chỉ lệnh của các bot này mới báo vào chat; bot khác vẫn lưu tín hiệu, không báo (QĐ-70) |
+| `stock.conversation_id` | `null`; id phiên chat *Chứng khoán* nhận tin báo tín hiệu, máy tự đặt ở lần báo đầu; người dùng xóa phiên thì lần báo sau mở phiên mới (QĐ-70) |
 
 Bỏ `app.lock_enabled`, `app.lock_after_minutes` (QĐ-27 bỏ khóa vân tay).
 
@@ -534,6 +537,44 @@ Job `cleanup_old_data` chạy 03:30 hằng ngày, lô 1.000 dòng.
 - Một lịch sử thẳng. `env.py` nạp model của `core`, `ai`, `integrations/google` và `ENABLED_MODULES`. Tên tệp `YYYYMMDD_HHMM_<module>_<mô tả>.py`. Quy ước tên ràng buộc `ix_`, `uq_`, `ck_`, `fk_`, `pk_` trong `MetaData`.
 - Migration đầu: phần mở rộng, cấu hình `troly_vn`, bảng của `core`, `ai`, `setting`, `memory`, `chat`, `file`, `tab_device`.
 - Luật: autogenerate rồi đọc lại tay (cột sinh, chỉ mục một phần, `CHECK`, phần mở rộng viết bằng `op.execute`); có `downgrade`; không sửa migration đã chạy trên VPS; **tương thích ngược với bản mã trước** (thêm cột cho rỗng hoặc có mặc định; đổi tên, xóa cột qua hai lần deploy); hai migration cùng cha thì điều phối `alembic merge`; deploy sao lưu trước khi migrate.
+
+### 3.17 Stock (Chứng khoán, QĐ-70)
+
+Migration `0030_stock` (`20261204_1000_stock.py`, sau `0029_book_cover`). Ba bảng xóa cứng, không nằm trong job dọn dữ liệu. Tiền là đồng. Trợ lý không đặt lệnh: `tab_stock_trade`, `tab_stock_cash` là sổ người dùng tự ghi sau khi đặt lệnh, nạp, rút trên app công ty chứng khoán.
+
+**`tab_stock_signal`** (một lệnh của bot giả lập đọc từ `/trades` của cổng số liệu, chờ người dùng quyết):
+
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| (cột chung) | | |
+| feed_trade_id | bigint NN | id lệnh bên bot; UQ `(user_id, feed_trade_id)` nên đồng bộ lại không trùng |
+| bot_id, bot_name | text NN | |
+| symbol | text NN | Mã cổ phiếu, chữ hoa |
+| side | text NN CK `buy`, `sell` | |
+| shares, price_vnd | bigint | Rỗng được (lệnh cũ của bot thiếu số) |
+| amount_vnd | bigint NN | Lệnh mua gồm phí |
+| pnl_vnd | bigint | Lãi lỗ của bot, chỉ lệnh bán |
+| reason | text NN default `''` | Lý do của bot |
+| traded_at | timestamptz NN | Lúc bot khớp |
+| sellable_at | timestamptz | Lệnh mua: lúc hàng về (T+2) |
+| guard | jsonb | Luật giữ hàng của bot: `stop_loss_pct`, `trail_after_pct`, `trailing_pct`, `take_profit_pct`, `max_hold_days` |
+| status | text NN default `new` CK `new`, `followed`, `skipped`, `expired` | `followed`, `skipped` không quyết lại được |
+| decided_at | timestamptz | |
+| trade_id | bigint FK `tab_stock_trade` SET NULL | Lệnh thật ghi khi người dùng báo đã làm theo |
+
+Chỉ mục `(user_id, status, id)`, `(user_id, symbol, id)`. Luật: lần đồng bộ đầu của một người, lệnh của bot cũ hơn 10 phút nhập thẳng `expired` và không báo; lệnh quá 5 ngày cũng nhập `expired`; tín hiệu `new` quá 5 ngày thì job `poll_stock_signals` chuyển `expired`. Mốc bán (`levels`) không lưu, tính lúc trả: giá mua nhân `(1 + pct/100)` với `stop_loss_pct`, `trail_after_pct`, `take_profit_pct`, làm tròn đồng; chỉ có ở lệnh mua có giá và có `guard`.
+
+**`tab_stock_trade`** (sổ lệnh thật): (cột chung); `symbol text NN`; `side` CK `buy`, `sell`; `shares bigint NN` CK `> 0`; `price_vnd bigint NN` CK `> 0`; `fee_vnd bigint NN default 0` CK `>= 0`; `traded_at timestamptz NN`; `signal_id` FK `tab_stock_signal` SET NULL; `note text` CK tối đa 500 ký tự. Chỉ mục `(user_id, traded_at, id)`.
+
+**`tab_stock_cash`** (nạp, rút tiền của tài khoản chứng khoán thật): (cột chung); `kind` CK `deposit`, `withdraw`; `amount_vnd bigint NN` CK `> 0`; `happened_at timestamptz NN`; `note text` CK tối đa 500 ký tự. Chỉ mục `(user_id, happened_at, id)`.
+
+Luật sổ thật (`stock/service.py`); không lưu số dư hay vị thế, mỗi lần đọc chạy lại sổ lệnh theo thời gian:
+
+- Bỏ trống phí: mua 0,15% giá trị lệnh, bán 0,25% (phí 0,15% cộng thuế 0,1%), làm tròn đồng.
+- Giá vốn bình quân gia quyền, gồm phí mua; bán thì rút giá vốn theo tỉ lệ số bán.
+- Tiền mặt = nạp - rút - tiền mua (gồm phí) + tiền bán (đã trừ phí). Lãi lỗ danh mục = tổng giá trị - (nạp - rút).
+- Bán quá số đang giữ tại thời điểm lệnh thì từ chối; xóa lệnh mua làm sổ âm cũng từ chối. Xóa lệnh thật thì tín hiệu nối với nó giữ `followed`, chỉ mất `trade_id`.
+- Giới hạn: tối đa 100.000.000 cổ phiếu một lệnh, giá một cổ phiếu tối đa 100.000.000 đ, phí và khoản nạp rút tối đa 1.000.000.000.000 đ; thời điểm không quá 1 ngày ở tương lai.
 
 ## 4. API hoặc giao tiếp
 

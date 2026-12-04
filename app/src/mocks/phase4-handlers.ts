@@ -298,10 +298,10 @@ export const phase4Handlers = [
   http.get(`${API}/reports/ai-cost`, () => ok(aiCost())),
 
   http.get(`${API}/settings`, () => ok({ values: settings, defaults: settings })),
-  // Cờ tính năng (đợt 1.1.0): localStorage troly.mock.features = "gym,connectors,zalo_bridge" chọn cờ bật.
+  // Cờ tính năng (đợt 1.1.0): localStorage troly.mock.features = "gym,connectors,zalo_bridge,stock" chọn cờ bật.
   http.get(`${API}/system/status`, () => {
-    const on = (localStorage.getItem('troly.mock.features') ?? 'gym,connectors,zalo_bridge').split(',')
-    return ok({ jobs: [], features: { gym: on.includes('gym'), connectors: on.includes('connectors'), zalo_bridge: on.includes('zalo_bridge') } })
+    const on = (localStorage.getItem('troly.mock.features') ?? 'gym,connectors,zalo_bridge,stock').split(',')
+    return ok({ jobs: [], features: { gym: on.includes('gym'), connectors: on.includes('connectors'), zalo_bridge: on.includes('zalo_bridge'), stock: on.includes('stock') } })
   }),
   // Kết nối (QĐ-56): ERP DEGO đã nối sẵn. Địa chỉ có "khoa" giả máy chủ không có OAuth (dán khóa).
   http.get(`${API}/connectors`, () => ok({ items: connectors })),

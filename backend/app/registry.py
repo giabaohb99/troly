@@ -24,6 +24,7 @@ ENABLED_MODULES = [
     "system",
     "account",
     "book",
+    "stock",
 ]
 # Tích hợp ngoài ở app/integrations/<tên>/; không import modules, module cài store cho nó (10 mục 3.4).
 ENABLED_INTEGRATIONS = ["google", "connectors"]
@@ -35,6 +36,7 @@ FEATURE_FLAGS = {
     "connectors": "feature_connectors",
     "zalo": "feature_zalo_bridge",
     "claude_job": "feature_claude_worker",
+    "stock": "feature_stock",
 }
 
 
@@ -58,6 +60,7 @@ def features(role: str = "owner") -> dict[str, bool]:
         "connectors": owner and s.feature_connectors,
         "zalo_bridge": owner and s.feature_zalo_bridge,
         "claude_worker": owner and s.feature_claude_worker,
+        "stock": owner and s.feature_stock,
         "google": owner,
         "owner": owner,
     }

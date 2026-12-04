@@ -21,6 +21,10 @@ describe('screenToRoute', () => {
     ['task_detail', { task_id: 4 }, '/lich/viec/4'],
     ['settings_google', null, '/cai-dat/google'],
     ['settings_device_check', null, '/thiet-lap'],
+    ['stock', null, '/chung-khoan'],
+    ['stock_symbol', { symbol: 'fpt' }, '/chung-khoan/FPT'],
+    ['stock_symbol', { symbol: 'FPT/../x' }, '/chung-khoan'],
+    ['stock_symbol', null, '/chung-khoan'],
     ['man_la', null, '/'],
   ])('%s', (screen, params, route) => {
     expect(screenToRoute(screen, params)).toBe(route)

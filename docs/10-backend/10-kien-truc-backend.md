@@ -80,6 +80,7 @@ Job một module nằm ở `modules/<x>/jobs.py`; job điều phối nhiều mod
 | `notice` | `setting`; đọc `tab_expense`, `tab_inbox_message`, `tab_message`, `tab_file` bằng SQL cho `/device/notices` |
 | `gym` | không module nào; gọi `integrations/gym/client.py` (cửa chỉ đọc của app gym, QĐ-54), thẻ `GET /reports/gym` |
 | `zalo` | `inbox` (lưu tin qua `inbox/zalo.py`), `file`, `chat` (thẻ duyệt `send_zalo_message`); gọi `integrations/zalo_bridge/client.py` (QĐ-52, sau cờ `FEATURE_ZALO_BRIDGE`) |
+| `stock` | `setting` (`stock.notify_bots`, `stock.conversation_id`), `chat` (`open_report_conversation`, `post_report` để báo tín hiệu vào phiên *Chứng khoán*); gọi `integrations/stock_feed/client.py` (cổng số liệu chỉ đọc của bot giả lập, QĐ-70, sau cờ `FEATURE_STOCK`) |
 
 Việc đã duyệt: module có `approvals.py` khai `EXECUTORS = {tool_name: hàm(session, user, input)}`; `chat.decide_action` tìm qua `app.registry.approval_executor` trước, không có mới dùng `execute` của công cụ AI, nên thẻ tạo từ API và từ chat chạy cùng một hàm. Đồng bộ Google ở `integrations/google/` không import modules: `calendar`, `task` cài `CalendarStore`, `TaskStore` (khai ở `integrations/google/stores.py`) trong `google_store.py` của mình, `app.registry.register_integrations()` đăng ký lúc api và worker khởi động; module ghi sang Google qua `google.outbox.enqueue` cùng giao dịch. Sự kiện thiết bị điều phối ở `worker/jobs/device_events.py`: theo `kind` và `app_package` gọi `expense`, `inbox`, `task`, `calendar`; `device` không phụ thuộc module nào.
 
@@ -131,7 +132,8 @@ Cấu hình chỉ đọc từ biến môi trường của container (compose `en
 | | `GOOGLE_MAPS_API_KEY` | từ V1.6 | |
 | | `GOOGLE_SYNC_MIN_SECONDS` | `300` | |
 | App gym (QĐ-54) | `GYM_BASE_URL`, `GYM_API_KEY`, `GYM_USERNAME` | khi nối app gym | Khóa gửi ở header `X-Integration-Key`; thiếu một biến thì thẻ Tập luyện `disabled` (*Chưa nối app gym*). Đệm 5 phút, timeout 10 giây |
-| Cờ tính năng (luật điều phối 25/11) | `FEATURE_GYM`, `FEATURE_CONNECTORS`, `FEATURE_ZALO_BRIDGE` | `false` | Tắt thì `router`, `tools`, `approvals`, job của module hoặc tích hợp đó không đăng ký (`registry.FEATURE_FLAGS`); `models` và migration luôn nạp. App đọc `features` ở `GET /system/status`. Bài kiểm bật cả ba (`conftest.py`) |
+| Cờ tính năng (luật điều phối 25/11) | `FEATURE_GYM`, `FEATURE_CONNECTORS`, `FEATURE_ZALO_BRIDGE`, `FEATURE_STOCK` | `false` | Tắt thì `router`, `tools`, `approvals`, job của module hoặc tích hợp đó không đăng ký (`registry.FEATURE_FLAGS`); `models` và migration luôn nạp. App đọc `features` ở `GET /system/status`. Bài kiểm bật mọi cờ (`conftest.py`) |
+| Chứng khoán (QĐ-70) | `STOCK_FEED_URL`, `STOCK_FEED_KEY` | trống | Gốc cổng số liệu chỉ đọc của bot giả lập (ví dụ `http://host.docker.internal:8790/api/ck/feed`) và khóa gửi ở header `X-Integration-Key` (trống thì không gửi). Thiếu URL thì thẻ màn Chứng khoán `disabled` (*Chưa nối dịch vụ bot chứng khoán giả lập*) và job không đọc cổng. Timeout 5 giây; đệm trong tiến trình 15 giây cho tổng quan, 30 giây cho mỗi mã |
 | Zalo (QĐ-52) | `ZALO_BRIDGE_URL` (mặc định `http://zalo-bridge:3000`), `ZALO_BRIDGE_TOKEN` | khi bật Zalo | Khóa nội bộ hai chiều với `zalo-bridge` (50 mục 3.15); trống thì api từ chối sự kiện và báo dịch vụ Zalo tắt |
 | Worker | `WORKER_POLL_SECONDS` | `30` | |
 | | `WORKER_BATCH_SIZE` | `200` | |
@@ -174,6 +176,7 @@ Vòng chạy: chờ `troly_wake` hoặc `WORKER_POLL_SECONDS`; chạy job hàng 
 | `pull_google_tasks_status` | mỗi vòng xét `next_sync_at` (15 phút ±25%) | Đọc ngược xong, đã xóa (QĐ-21) | `integrations/google/jobs.py` | V1.4 |
 | `sync_gmail` | 5 phút | `history.list` vào hộp tin | `integrations/google/jobs.py` (khóa 7006) | V1.8 |
 | `fetch_zalo_media` | mỗi vòng, lô 10 (khóa 7009, chỉ khi `FEATURE_ZALO_BRIDGE`) | Ảnh, video, tệp của tin Zalo về R2 qua `POST /media/fetch` của bridge (link CDN Zalo hết hạn sau vài giờ); lỗi thử 3 lần rồi `failed` | `modules/zalo/jobs.py` | QĐ-52 |
+| `poll_stock_signals` | 2 phút (khóa 7401, chỉ khi `FEATURE_STOCK`) | Với mỗi tài khoản chủ: đọc `/trades` của cổng số liệu sau lệnh lớn nhất đã lưu, mỗi lệnh của bot thành một dòng `tab_stock_signal`; lệnh của bot nằm trong `stock.notify_bots` thì báo vào phiên chat *Chứng khoán* bằng `chat.post_report`. Tín hiệu `new` quá 5 ngày thành `expired`. Cổng hỏng thì bỏ lượt, lần sau đọc tiếp từ chỗ cũ (`11-co-so-du-lieu.md` mục 3.17) | `modules/stock/jobs.py` | QĐ-70 |
 | `sync_google_contacts` | 04:00 hằng ngày | Danh bạ | `modules/inbox/jobs.py` | V1.8 |
 | `summarize_idle_conversations` | mỗi giờ (khóa 7101) | Phiên ngủ quá 6 giờ hoặc có quá 80 tin chưa tóm thì tóm phần đầu, giữ nguyên đuôi (`compaction.choose_cut`) (QĐ-51, thay `summarize_previous_day`) | `modules/chat/jobs.py` | V1.0 |
 | `expire_pending_actions` | 5 phút | `pending` quá hạn thành `expired` | `modules/chat/jobs.py` | V1.0 |
@@ -212,6 +215,7 @@ Hiện chỉ một tài khoản (QĐ-27). Vẫn giữ `user_id` ở mọi bảng
 - Token Google mã hóa Fernet (`TOKEN_ENCRYPTION_KEYS`, cột `key_version`), bản rõ `{user_id, provider, token}`, kiểm khớp khi giải mã; chỉ `integrations/google/oauth.py` giải mã.
 - URL ký sẵn R2 sống `R2_PRESIGN_SECONDS`; khóa đối tượng có tiền tố `u/<user_id>/`.
 - AI: mã chọn model theo loại việc (`AI_MODEL_CHAT`, `AI_MODEL_SMART`, `AI_MODEL_MAX`), ghi `model` vào tin trả lời; research dùng công cụ tìm web có sẵn của Claude API, số lần tìm ghi `tab_ai_run.web_search_requests`. Không trần ngày; tổng tháng vượt `AI_MONTHLY_USD` chỉ cảnh báo. Chặn sự cố bằng `AI_MAX_TOOL_ROUNDS` và giới hạn tần suất; nên đặt hạn mức chi trên trang Anthropic làm chặn cứng cuối.
+- Chứng khoán (QĐ-70): `integrations/stock_feed/client.py` đọc cổng số liệu của bot giả lập (dịch vụ riêng ở kho `botgiaolap`, chạy bot bằng tiền giả lập trên giá thật, rổ VN100). Ba đường chỉ đọc dưới `STOCK_FEED_URL`: `/overview` (chỉ số, phiên, các bot, bảng giá), `/symbol/{mã}` (hồ sơ một mã), `/trades?after_id=&limit=` (lệnh của bot, đọc dần theo id tăng, không đệm). Lỗi: thiếu URL là `STOCK_FEED_NOT_CONNECTED` (409); lỗi mạng, quá giờ, cổng từ chối khóa hoặc trả lỗi là `STOCK_FEED_UNAVAILABLE` (502); mã ngoài rổ là `STOCK_SYMBOL_UNKNOWN` (404). Trợ lý không đặt lệnh và không nối tài khoản chứng khoán nào.
 - Tìm tài liệu: toàn văn PostgreSQL, không RAG ở V1 (QĐ-27 mục 11), qua module `search` dùng chung cho `GET /search` và công cụ `search_everything`; chữ tệp ở `tab_file_text` do job `extract_file_text` ghi.
 
 ### 3.15 Lệnh quản trị

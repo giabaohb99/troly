@@ -91,6 +91,29 @@ def _ferries(v):
     return out
 
 
+def _bot_ids(v):
+    """Danh sách mã bot giả lập được báo tín hiệu vào chat (tối đa 10, chữ thường, số, gạch ngang)."""
+    if not isinstance(v, list) or len(v) > 10:
+        raise ValueError
+    out = []
+    for item in v:
+        if not isinstance(item, str) or not item or len(item) > 40:
+            raise ValueError
+        if not all(ch.isascii() and (ch.isalnum() or ch == "-") for ch in item) or item != item.lower():
+            raise ValueError
+        if item not in out:
+            out.append(item)
+    return out
+
+
+def _optional_id(v):
+    if v is None:
+        return None
+    if isinstance(v, bool) or not isinstance(v, int) or v <= 0:
+        raise ValueError
+    return v
+
+
 # khóa: (mặc định, hàm kiểm, câu lỗi)
 REGISTRY: dict[str, tuple[object, Callable, str]] = {
     "ui.voice_reply": (False, _bool, "Phải là true hoặc false."),
@@ -133,6 +156,14 @@ REGISTRY: dict[str, tuple[object, Callable, str]] = {
         _ferries,
         "Tối đa 10 bến: {name, place_query, first_time HH:MM, last_time HH:MM, hotline, note, updated_at YYYY-MM-DD}.",
     ),
+    # Chứng khoán: chỉ lệnh của các bot giả lập này mới báo vào chat (bot khác vẫn lưu tín hiệu, không báo).
+    "stock.notify_bots": (
+        ["chuyen-gia"],
+        _bot_ids,
+        "Danh sách tối đa 10 mã bot, ví dụ chuyen-gia, theo-da, bat-day, claude.",
+    ),
+    # Phiên chat *Chứng khoán* nhận tin báo tín hiệu; máy tự đặt lần báo đầu, null là chưa có.
+    "stock.conversation_id": (None, _optional_id, "Mã phiên chat là số nguyên dương hoặc null."),
 }
 
 

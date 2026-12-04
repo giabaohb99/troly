@@ -1,7 +1,7 @@
 """Tài khoản người nhà (QĐ-62): chủ (đại ca) cấp, xem, khóa tài khoản thành viên; chặn tính năng chỉ của chủ.
 
 Thành viên chỉ dùng phần của riêng mình (chat, chi tiêu, lịch, việc, lịch trình, bộ nhớ, tệp). Không thấy Claude trên
-VPS, Zalo, kết nối ERP, Google, báo cáo gym, quản lý tài khoản. Chặn ở hai chỗ: đường dẫn api (`check_access`) và
+VPS, Zalo, kết nối ERP, Google, báo cáo gym, chứng khoán, quản lý tài khoản. Chặn ở hai chỗ: đường dẫn api (`check_access`) và
 danh sách công cụ AI (`app.ai.registry`, nhóm trong `OWNER_ONLY_GROUPS`).
 """
 
@@ -28,9 +28,10 @@ OWNER_ONLY_PREFIXES = (
     "/api/v1/reports/gym",
     "/api/v1/system/jobs",
     "/api/v1/accounts",
+    "/api/v1/stock",
 )
 # Module có công cụ AI chỉ chủ dùng (tên trong registry.ENABLED_MODULES, ENABLED_INTEGRATIONS).
-OWNER_ONLY_GROUPS = frozenset({"zalo", "claude_job", "connectors", "google", "gym", "account"})
+OWNER_ONLY_GROUPS = frozenset({"zalo", "claude_job", "connectors", "google", "gym", "account", "stock"})
 # Đang dùng mật khẩu tạm thì chỉ được đổi mật khẩu, xem mình, đăng xuất.
 PASSWORD_CHANGE_PATHS = ("/api/v1/auth/", "/api/v1/client-logs")
 

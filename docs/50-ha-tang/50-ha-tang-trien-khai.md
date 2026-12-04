@@ -230,6 +230,7 @@ Máy cá nhân: Windows 11, Docker, Node 24; không cài Python, Postgres, Andro
 |---|---|
 | `db` | Volume `troly-dev-pgdata`, cổng `127.0.0.1:55432` |
 | `api` | Đích `dev`, gắn `./backend`, `uvicorn --reload`, `WATCHFILES_FORCE_POLLING=true` (mã trên ổ Windows) |
+| `api`, `worker`, `migrate` | `STOCK_FEED_URL` mặc định `http://host.docker.internal:8790/api/ck/feed` (`.env` đặt thì theo `.env`), `extra_hosts: host.docker.internal:host-gateway` để gọi bot giả lập chạy trên máy (mục 3.16) |
 | `worker` | Đích `dev`, chạy dưới `watchfiles` để tự khởi động lại |
 | `web` | `node:24-alpine`, gắn `./app`, `node_modules` trong volume riêng, Vite cổng 5190, `usePolling` |
 | `s3` | S3 giả (ví dụ `motoserver/moto`), mặc định ở máy cá nhân |
@@ -329,6 +330,25 @@ api bỏ trùng theo `event_id`, nên giữa các lần thử lại không cần
 | 400 | `VALIDATION_ERROR`, `NOT_SUPPORTED` | Thân sai; xin lịch sử hội thoại một-một |
 | 413 | `TOO_LARGE` | Tệp quá 50 MB |
 | 502 | `ZALO_ERROR`, `DOWNLOAD_FAILED` | Zalo trả lỗi; không tải được tệp |
+
+### 3.16 Chứng khoán: cổng số liệu của bot giả lập (QĐ-70)
+
+Bot giả lập là dịch vụ riêng ở kho `botgiaolap` (ngoài kho này): chạy các bot giao dịch chứng khoán Việt Nam bằng tiền giả lập trên giá thật, mở cổng số liệu chỉ đọc `/api/ck/feed`. Trợ lý chỉ gọi cổng đó (`10-kien-truc-backend.md` mục 3.14); tính năng sau cờ `FEATURE_STOCK`, mặc định tắt.
+
+**Máy cá nhân (đang chạy):** bot chạy trên máy ở cổng 8790; `docker-compose.dev.yml` đã đặt sẵn `STOCK_FEED_URL` nên chỉ cần `FEATURE_STOCK=true` trong `.env` rồi chạy migration `0030_stock`. Bot ở máy cá nhân không đặt khóa nên `STOCK_FEED_KEY` để trống. Giao diện chạy bằng dữ liệu giả (`app/src/mocks/stock-handlers.ts`): cờ `stock` bật mặc định, chọn cờ bằng `localStorage` `troly.mock.features` (ví dụ `gym,connectors,zalo_bridge,stock`).
+
+**VPS: chưa triển khai, chờ người dùng duyệt** việc đặt thêm một container lên VPS dùng chung (QĐ-28). Dự kiến:
+
+| Mục | Dự kiến |
+|---|---|
+| Chạy | Compose riêng trong kho `botgiaolap`, tệp `docker-compose.vps.yml`, dự án `botgiaolap`, một container `botgiaolap`; chỉ chạy phần chứng khoán |
+| Mạng | Gắn vào mạng ngoài `troly_troly_edge` (mạng `troly_edge` của dự án `troly`); **không mở cổng nào ra máy hay ra Internet**, không thêm đường nào vào Cloudflare Tunnel |
+| Trợ lý gọi | `STOCK_FEED_URL=http://botgiaolap:8790/api/ck/feed` trong `/opt/troly/.env`, cùng `FEATURE_STOCK=true` |
+| Khóa | Một khóa dài ngẫu nhiên dùng chung: `BOT_FEED_KEY` trong `.env` của bot, `STOCK_FEED_KEY` trong `/opt/troly/.env`; thiếu `BOT_FEED_KEY` thì compose của bot không chạy |
+| Tài nguyên | Giới hạn trong tệp compose của bot: 0,5 CPU, 512 MB RAM; log tối đa 3 tệp 10 MB |
+| Bot hỏi Claude | Tệp `claude-cli.env` của bot (không bắt buộc); thiếu thì các bot cần Claude đứng chờ, bot khác vẫn chạy |
+
+Thứ tự khi được duyệt: dựng container bot trước, rồi đặt ba biến trong `/opt/troly/.env`, deploy troly (migration `0030_stock`), kiểm `GET /stock/overview` trả `status = ok`. Bản app có màn Chứng khoán cần cài riêng lên điện thoại; phần thông báo tín hiệu không cần bản APK mới (`30-app-android.md`).
 
 ## 4. Dữ liệu cần
 

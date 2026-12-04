@@ -71,4 +71,11 @@ def build_jobs() -> list[Job]:
     if zalo_jobs is not None:
         # Ảnh, video, tệp của tin Zalo về R2 ngay (link CDN Zalo hết hạn sau vài giờ).
         jobs.append(Job("fetch_zalo_media", 7009, None, zalo_jobs.fetch_media_due))
+    if feature_enabled("stock"):  # sau cờ FEATURE_STOCK
+        from app.modules.stock import jobs as stock_jobs
+
+        # Lệnh mới của bot chứng khoán giả lập thành tín hiệu, báo vào chat; tín hiệu quá 5 ngày thì hết hạn.
+        jobs.append(
+            Job("poll_stock_signals", 7401, Every(timedelta(minutes=2)), stock_jobs.poll_stock_signals)
+        )
     return jobs

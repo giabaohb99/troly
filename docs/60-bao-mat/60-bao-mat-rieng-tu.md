@@ -39,6 +39,7 @@ Một người dùng (QĐ-15). Cột `user_id` và việc lọc theo nó vẫn g
 |---|---|
 | `JWT_SECRET`, `TOKEN_ENCRYPTION_KEYS`, `POSTGRES_PASSWORD`, `ANTHROPIC_API_KEY` (dùng chung với gym, QĐ-32), mã R2 (dùng chung với Gamebar, QĐ-31), `GOOGLE_CLIENT_SECRET`, `GOOGLE_MAPS_API_KEY` | `/opt/troly/.env` (quyền 600) và một bản trong trình quản lý mật khẩu |
 | Khóa ký APK (`troly-release.jks`, `keystore.env`), `r2.env` để đăng bản | `D:/giabao/troly-secrets/` trên máy cá nhân, ngoài kho; hai bản dự phòng. GitHub không giữ secret nào (QĐ-32) |
+| `STOCK_FEED_KEY` (QĐ-70): khóa chung với cổng số liệu của bot giả lập, trùng `BOT_FEED_KEY` bên bot | `/opt/troly/.env` và `.env` của bot trên VPS khi triển khai; máy cá nhân để trống vì bot không đặt khóa |
 | Khóa SSH vào VPS | Máy cá nhân |
 
 - Tệp không lên git: `.env`, `*.keystore`, `*.jks`, `*.age`, `*.pem`, `*.p12`, `age-key*.txt` (điều phối thêm mẫu còn thiếu vào `.gitignore`). CI chạy `gitleaks`.
@@ -116,6 +117,14 @@ Không ghi nội dung tin nhắn, thông báo, câu chat, câu trả lời của
 
 Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15 và Nghị định 356/2025/NĐ-CP có hiệu lực từ 01/01/2026 (văn bản trên chinhphu.vn). Điều 1 của Luật không có khoản miễn cho mục đích cá nhân; lịch sử giao dịch ngân hàng là dữ liệu nhạy cảm (Nghị định 356, Điều 4); gửi dữ liệu sang Claude API, R2, Google là chuyển dữ liệu ra nước ngoài (Luật, Điều 20). Với một người dùng tự xử lý dữ liệu của mình, troly giữ cách làm thận trọng: thu ít (lọc OTP, không lưu số dư), giữ có hạn (180 ngày), không chia sẻ, có trang `/chinh-sach-rieng-tu`. Trước khi có người dùng thứ hai thì hỏi luật sư. Đây không phải ý kiến pháp lý.
 
+### 3.11 Chứng khoán (QĐ-70)
+
+- **Trợ lý không đặt lệnh và không nối tài khoản chứng khoán.** Không lưu tên đăng nhập, mật khẩu, mã PIN, OTP hay token của công ty chứng khoán nào; sổ danh mục (`tab_stock_trade`, `tab_stock_cash`) là số người dùng tự ghi. Lộ DB thì lộ số liệu danh mục, không lộ đường nào để giao dịch.
+- **Cổng số liệu chỉ đọc:** trợ lý chỉ gọi ba đường `GET` của bot giả lập (`/overview`, `/symbol/{mã}`, `/trades`), gửi khóa ở header `X-Integration-Key`; khóa không ghi vào log. Trợ lý không gửi dữ liệu người dùng sang bot, ngoài mã cổ phiếu đang xem và số thứ tự lệnh đã đọc. Bot từ chối khóa thì trợ lý báo dịch vụ không dùng được, không thử cách khác.
+- **Trang cấu hình của bot giả lập không có đăng nhập** nên không được mở ra Internet: trên VPS container bot không mở cổng, không vào Cloudflare Tunnel, chỉ api và worker của trợ lý gọi được qua mạng Docker `troly_edge` (`50-ha-tang-trien-khai.md` mục 3.16).
+- **Chỉ tài khoản chủ:** `/api/v1/stock` nằm trong `OWNER_ONLY_PREFIXES`, nhóm công cụ `stock` trong `OWNER_ONLY_GROUPS` (`core/accounts.py`); tài khoản người nhà gọi thì 403 `OWNER_ONLY`, không thấy công cụ, cờ `stock` trả `false`. Mọi truy vấn lọc theo `user_id`.
+- **Dữ liệu từ bot là dữ liệu ngoài:** lý do của bot, tiêu đề tin, nhận định của Claude trong bot chỉ để thuật lại; màn mã chỉ mở liên kết tin bắt đầu bằng `http://` hoặc `https://`. Câu chữ của trợ lý trung tính, không khuyên mua bán (`20-bo-nao-ai.md` mục 3.7).
+
 ## 4. Dữ liệu cần
 
 | Bảng | Việc |
@@ -148,6 +157,8 @@ Xem `70`: bộ mẫu OTP chung cho Kotlin và Python; việc dọn 180 ngày; h�
 | Lộ mã R2 (dùng chung với Gamebar) thì đọc được bản sao lưu không mã hóa | Bucket riêng tư; mã chỉ ở `.env` của hai app và `r2.env` trên máy; token Google vẫn mã hóa; tách mã riêng khi có người dùng thứ hai |
 | Giữ tin người khác 180 ngày làm tăng phần bị lộ nếu DB lộ | Người dùng chọn (QĐ-17); không gửi AI khi không hỏi; dọn đúng hạn cả khối chat |
 | Mất khóa ký APK | Hai bản ngoại tuyến |
+| Trang cấu hình không đăng nhập của bot giả lập bị mở ra ngoài (QĐ-70) | Container bot không mở cổng, chỉ ở mạng `troly_edge`; cổng số liệu có khóa `X-Integration-Key` |
+| Người dùng hiểu tin báo tín hiệu là lời khuyên đầu tư | Mọi tin, thẻ và mô tả công cụ ghi rõ bot giả lập, không phải lời khuyên, người dùng tự quyết; trợ lý không có đường đặt lệnh |
 
 ## 8. Cần agent khác
 

@@ -13,6 +13,11 @@ x-backend-dev: &backend-dev
   environment:
     # Mã nằm trên ổ Windows, sự kiện đổi tệp không chắc tới container nên dò định kỳ.
     WATCHFILES_FORCE_POLLING: "true"
+    # Cổng số liệu của bot chứng khoán giả lập chạy trên máy này (kho botgiaolap, cổng 8790); .env đặt
+    # STOCK_FEED_URL thì lấy theo .env. Tính năng vẫn sau cờ FEATURE_STOCK.
+    STOCK_FEED_URL: ${STOCK_FEED_URL:-http://host.docker.internal:8790/api/ck/feed}
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
 
 services:
   db:

@@ -1026,6 +1026,19 @@ def create_conversation(session: Session, user: UserContext, title: str | None =
     return serialize_conversation(conv)
 
 
+def open_report_conversation(
+    session: Session, user_id: int, timezone: str, title: str, conversation_id: int | None = None
+) -> int:
+    """Phiên riêng để module khác gửi báo cáo nền (`post_report`), ví dụ phiên *Chứng khoán*. `conversation_id` còn
+    thì dùng lại; chưa có hoặc người dùng đã xóa thì tạo phiên mới mang tên `title` (tên người đặt, máy không tự
+    đổi). Luôn tạo mới chứ không dùng lại phiên trống người dùng vừa mở. Trả id phiên."""
+    if conversation_id is not None and repo.get_conversation(session, user_id, conversation_id) is not None:
+        return conversation_id
+    now = clock.now()
+    conv = repo.create_conversation(session, user_id, clock.chat_day(now, timezone), now, _clean_title(title))
+    return conv.id
+
+
 def update_conversation(session: Session, user: UserContext, conversation_id: int, changes: dict) -> dict:
     """Đổi tên (thành tên người đặt, máy không ghi đè nữa) hoặc ghim."""
     from app.core.errors import ValidationError
@@ -1105,9 +1118,11 @@ def post_report(
     note: str,
     text: str,
     actions: list[dict] | None = None,
+    model: str = "Claude Code trên VPS",
 ) -> int:
-    """Báo cáo từ việc chạy nền (Claude trên VPS, QĐ-60) vào phiên: một tin user ẩn ghi nguồn (giữ luân phiên
-    user/assistant cho lịch sử) rồi tin trả lời hiện, bật notify_done để máy báo thông báo. Trả id tin trả lời."""
+    """Báo cáo từ việc chạy nền (Claude trên VPS, QĐ-60; tín hiệu chứng khoán) vào phiên: một tin user ẩn ghi
+    nguồn (giữ luân phiên user/assistant cho lịch sử) rồi tin trả lời hiện, bật notify_done để máy báo thông báo.
+    `model` là nhãn nguồn hiện dưới tin. Trả id tin trả lời."""
     now = clock.now()
     turn_id = uuid.uuid4()
     repo.add_message(
@@ -1118,7 +1133,7 @@ def post_report(
     answer = repo.add_message(
         session,
         Message(user_id=user_id, conversation_id=conversation_id, turn_id=turn_id, role="assistant",
-                content=[{"type": "text", "text": text}], text=text, model="Claude Code trên VPS", notify_done=True,
+                content=[{"type": "text", "text": text}], text=text, model=model, notify_done=True,
                 actions=actions or None),
     )  # fmt: skip
     repo.touch_conversation(session, user_id, conversation_id, now, visible=True)

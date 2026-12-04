@@ -31,6 +31,8 @@ def device(db, user):
 
 
 def add_event(db, device, package, payload, posted_at, kind="notification"):
+    # received_at, next_attempt_at mặc định lấy now() thật của DB; đặt theo đồng hồ giả để bài kiểm không phụ
+    # thuộc ngày chạy (sau 02/12/2026 sự kiện sẽ chưa tới hạn so với clock.now() đã đóng băng).
     ev = DeviceEvent(
         user_id=device.user_id,
         device_id=device.id,
@@ -39,6 +41,8 @@ def add_event(db, device, package, payload, posted_at, kind="notification"):
         app_package=package,
         posted_at=posted_at,
         payload=payload,
+        received_at=NOW,
+        next_attempt_at=NOW,
     )
     db.add(ev)
     db.flush()
@@ -97,7 +101,7 @@ def test_failure_is_retried_then_failed(db, device, monkeypatch):
     device_events.process_device_events()
     db.refresh(ev)
     assert ev.status == "pending" and ev.attempts == 1 and ev.next_attempt_at > NOW
-    db.execute(text("UPDATE tab_device_event SET attempts = 4, next_attempt_at = now() - interval '1 day'"))
+    db.execute(text("UPDATE tab_device_event SET attempts = 4, next_attempt_at = :at"), {"at": NOW})
     monkeypatch.setattr(clock, "now", lambda: datetime.fromisoformat("2027-01-01T00:00:00+07:00"))
     device_events.process_device_events()
     db.refresh(ev)

@@ -2,6 +2,12 @@
 
 Mỗi mục ghi một việc đã xong, viết cho người không đọc mã cũng hiểu. Mới nhất ở trên.
 
+## 04/12/2026
+
+- Viết xong tính năng **Chứng khoán** (QĐ-70, QĐ-71). Trợ lý đọc số liệu của bot giả lập (các bot giao dịch chứng khoán Việt Nam bằng tiền giả lập trên giá thật) qua một cổng chỉ đọc có khóa; mỗi lệnh của bot thành một tín hiệu, tín hiệu của các bot được chọn báo vào phiên chat *Chứng khoán* kèm nút *Đã làm theo*, *Bỏ qua*, *Hỏi thêm*; có sổ danh mục thật do người dùng tự ghi sau khi tự đặt lệnh trên app công ty chứng khoán, trợ lý tính giá vốn, tiền mặt, lời lỗ. App thêm màn Chứng khoán (Tín hiệu, Bảng giá, Danh mục, Bot) và màn một mã có biểu đồ nến; hỏi trong chat được về thị trường, một mã, tín hiệu, danh mục. Trợ lý không đặt lệnh, không nối tài khoản chứng khoán, không khuyên mua bán; chỉ chủ tài khoản thấy.
+- Đã kiểm: bài kiểm backend của phần chứng khoán và phần gọi cổng số liệu đạt; `npm run check` của app đạt; chạy thử cả chuỗi ở máy cá nhân (bot giả lập, máy chủ trợ lý, ghi sổ danh mục).
+- Còn lại: chưa commit; chưa triển khai lên VPS (chờ người dùng duyệt việc đặt thêm container bot giả lập lên VPS dùng chung, `50-ha-tang-trien-khai.md` mục 3.16); chưa cài bản app mới lên điện thoại. Tính năng đang tắt mặc định sau cờ `FEATURE_STOCK`.
+
 ## 18/11/2026
 
 - Thử thật trên S25+: kết nối Google thành công (5 quyền, webhook Calendar tới 25/11, danh sách Tasks *Trợ lý*), kéo về sự kiện có sẵn; nhắn trợ lý *thêm lịch 9h sáng mai họp nhóm* thì sự kiện lên Google Calendar (outbox `done`). Chat, Hộp tin, Lịch, Chi tiêu, Báo cáo, Lịch trình đều chạy trên máy thật. Lỗi tìm thấy: bản thử hiện dải cập nhật của bản chính thức, chi phí AI làm tròn 0,00, tin Zalo cũ chưa bóc tách lại, khóa ký debug đổi mỗi lần build (đã sửa).

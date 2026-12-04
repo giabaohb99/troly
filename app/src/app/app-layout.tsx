@@ -1,9 +1,10 @@
 import { Suspense, useState } from 'react'
-import { BookOpen, CalendarDays, ChartColumn, Dumbbell, Inbox, LayoutGrid, Loader2, MessageCircle, Route, Settings, Wallet } from 'lucide-react'
+import { BookOpen, CalendarDays, CandlestickChart, ChartColumn, Dumbbell, Inbox, LayoutGrid, Loader2, MessageCircle, Route, Settings, Wallet, type LucideIcon } from 'lucide-react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { ErrorBoundary } from '@/app/error-boundary'
 import { useDeviceStartup } from '@/app/use-device-startup'
 import { AppMark } from '@/shared/components/app-mark'
+import { useFeatures, type Features } from '@/shared/hooks/use-features'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/shared/ui/dialog'
 import { cn } from '@/shared/utils/cn'
 
@@ -15,16 +16,15 @@ const NAV_ITEMS = [
   { to: '/chi-tieu', label: 'Chi tiêu', icon: Wallet },
 ]
 
-const MORE_ITEMS = [
+// flag: mục chỉ hiện khi máy chủ bật cờ tính năng đó.
+const MORE_ITEMS: { to: string; label: string; icon: LucideIcon; flag?: keyof Features }[] = [
   { to: '/lich-trinh', label: 'Lịch trình', icon: Route },
   { to: '/sach', label: 'Kho sách', icon: BookOpen },
   { to: '/bao-cao', label: 'Báo cáo', icon: ChartColumn },
+  { to: '/chung-khoan', label: 'Chứng khoán', icon: CandlestickChart, flag: 'stock' },
   { to: '/tap-gym', label: 'Tập gym', icon: Dumbbell },
   { to: '/cai-dat', label: 'Cài đặt', icon: Settings },
 ]
-
-// Màn rộng (máy tính, QĐ-61): thanh bên trái thay cho thanh dưới, đủ mọi mục.
-const SIDE_ITEMS = [...NAV_ITEMS, ...MORE_ITEMS]
 
 const sideClass = ({ isActive }: { isActive: boolean }) =>
   cn('flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary', isActive && 'bg-secondary text-primary')
@@ -36,13 +36,19 @@ export function AppLayout() {
   const navigate = useNavigate()
   const [moreOpen, setMoreOpen] = useState(false)
   useDeviceStartup()
-  const moreActive = MORE_ITEMS.some((item) => pathname.startsWith(item.to))
+  const features = useFeatures()
+  const moreItems = MORE_ITEMS.filter((item) => !item.flag || features[item.flag])
+  // Màn rộng (máy tính, QĐ-61): thanh bên trái thay cho thanh dưới, đủ mọi mục.
+  const sideItems = [...NAV_ITEMS, ...moreItems]
+  const moreActive = moreItems.some((item) => pathname.startsWith(item.to))
 
   // Màn chat tự chia khung: tiêu đề và ô nhập đứng yên, chỉ danh sách tin cuộn.
   // Khung chat Zalo (QĐ-52) cũng tự chia khung như chat.
   const isChat = pathname === '/' || /^\/zalo\/(?!moi$)[^/]+$/.test(pathname)
   // Khung nhúng app gym chiếm hết chỗ, tự cuộn bên trong.
   const isFrame = pathname === '/tap-gym'
+  // Màn Chứng khoán nhiều bảng số: màn rộng cho cột giữa rộng hơn để chia hai, ba cột.
+  const isWide = pathname.startsWith('/chung-khoan')
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden lg:flex-row">
@@ -51,7 +57,7 @@ export function AppLayout() {
           <AppMark className="size-8 rounded-lg" />
           <span className="font-semibold">Trợ lý</span>
         </div>
-        {SIDE_ITEMS.map(({ to, label, icon: Icon }) => (
+        {sideItems.map(({ to, label, icon: Icon }) => (
           <NavLink key={to} to={to} end={to === '/'} className={sideClass}>
             <Icon className="size-4" />
             {label}
@@ -64,6 +70,7 @@ export function AppLayout() {
             'mx-auto flex w-full max-w-lg flex-1 flex-col px-4 pt-[max(env(safe-area-inset-top),1rem)] lg:max-w-3xl lg:pb-6',
             isChat || isFrame ? 'min-h-0' : 'pb-24',
             isFrame && 'lg:max-w-none',
+            isWide && 'lg:max-w-6xl',
           )}
         >
           <Suspense
@@ -104,7 +111,7 @@ export function AppLayout() {
             <DialogDescription className="sr-only">Các màn ít dùng</DialogDescription>
           </DialogHeader>
           <div className="grid grid-cols-3 gap-2">
-            {MORE_ITEMS.map(({ to, label, icon: Icon }) => (
+            {moreItems.map(({ to, label, icon: Icon }) => (
               <button
                 key={to}
                 type="button"

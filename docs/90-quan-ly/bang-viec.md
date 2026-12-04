@@ -71,6 +71,11 @@ Trạng thái: `chờ`, `đang làm`, `chờ rà`, `xong`, `chặn`. Mã việc:
 | 5-03 | 5 | Hộp tin có Gmail, nút xuất Sheets | agent app Android | 5-01 | chờ | |
 
 | Z-01 | QĐ-52 | Dịch vụ `zalo-bridge` (zca-js 2.4.0): đăng nhập QR, phiên mã hóa, nghe tin, gửi, media, giới hạn gửi | agent hạ tầng | | chờ rà | 25/11: thư mục `zalo-bridge/`, dịch vụ trong `docker-compose.yml` (không cổng, chỉ biến `ZALO_*`), 12 bài kiểm với zca-js giả xanh, chạy thử ở dev (api gọi được, khóa nội bộ, chặn URL lạ). Hợp đồng HTTP ở 50 mục 3.15, đã gửi agent kiến trúc (route `/internal/zalo/events`, gọi bridge) và agent app (QR, trạng thái). Chưa thử đăng nhập Zalo thật; deploy lần tới tự sinh `ZALO_SESSION_KEY`, `ZALO_BRIDGE_TOKEN` |
+| CK-01 | QĐ-70 | Cổng số liệu chỉ đọc phía bot giả lập (kho `botgiaolap`): `/api/ck/feed/overview`, `/symbol/{mã}`, `/trades?after_id=`, khóa ở header `X-Integration-Key` (`BOT_FEED_KEY`) | điều phối | | chờ rà | 04/12: đang chạy ở máy cá nhân cổng 8790, không đặt khóa. Kho bot có sẵn `docker-compose.vps.yml` cho VPS (CK-05) |
+| CK-02 | QĐ-70 | Backend: `integrations/stock_feed`, module `stock` (ba bảng, migration `0030_stock`, 12 đường `/stock/...`, job `poll_stock_signals`, 7 công cụ AI), cài đặt `stock.notify_bots`, `stock.conversation_id`, `chat.post_report` thêm nhãn nguồn và `open_report_conversation` (QĐ-71), cờ `FEATURE_STOCK` | điều phối | CK-01 | chờ rà | 04/12: bài kiểm của `modules/stock` và `integrations/stock_feed` đạt. Chưa commit |
+| CK-03 | QĐ-70 | App: màn `/chung-khoan` (Tín hiệu, Bảng giá, Danh mục, Bot) và `/chung-khoan/:symbol` (biểu đồ nến `lightweight-charts`, QĐ-71), mục Chứng khoán trong tấm Thêm theo cờ `stock`, `screen` `stock`, `stock_symbol`, dữ liệu giả MSW | điều phối | CK-02 | chờ rà | 04/12: `npm run check` đạt; chạy thử cả chuỗi bot, máy chủ, sổ danh mục ở máy cá nhân. Chưa commit, chưa cài bản app mới lên điện thoại |
+| CK-04 | QĐ-70 | Tài liệu: 02, 10, 11, 12, 20, 30, 31, 50, 60, sổ quyết định (QĐ-70, QĐ-71), nhật ký | điều phối | CK-02, CK-03 | chờ rà | 04/12: bảng ở 11 mục 3.17, API ở 12 mục 5.11, triển khai ở 50 mục 3.16, bảo mật ở 60 mục 3.11 |
+| CK-05 | QĐ-70 | Triển khai lên VPS: container `botgiaolap` trên mạng `troly_edge` (không mở cổng), đặt `FEATURE_STOCK`, `STOCK_FEED_URL`, `STOCK_FEED_KEY`, chạy migration, cài bản app mới | điều phối | người dùng duyệt đặt thêm container lên VPS dùng chung (QĐ-28) | chờ | Cách làm dự kiến ở 50 mục 3.16 |
 
 Mỗi phase theo luật ở `00-ke-hoach.md` mục 4.4. Phase sau chỉ bắt đầu khi phase trước đã qua bước người dùng thử.
 
@@ -100,7 +105,7 @@ Mỗi phase theo luật ở `00-ke-hoach.md` mục 4.4. Phase sau chỉ bắt đ
 | 19/11/2026 | Điều phối | Chia sẻ vào Trợ lý từ app khác (link, ảnh, tệp vào chat) | Chờ người dùng chọn |
 | 19/11/2026 | Điều phối | Bản tin sáng 7 giờ (lịch, việc, email, Zalo cần trả lời, chi hôm qua), tổng kết tuần chủ nhật | Chờ người dùng chọn |
 | 19/11/2026 | Điều phối | Ngân sách theo nhóm chi (báo ở 80%), nhận ra khoản chi định kỳ và nhắc trước hạn | Chờ người dùng chọn |
-| 19/11/2026 | Điều phối | Theo dõi giá vàng, USD, VN-Index, nông sản miền Tây mỗi ngày (chỉ số liệu, không khuyên mua bán) | Chờ người dùng chọn |
+| 19/11/2026 | Điều phối | Theo dõi giá vàng, USD, VN-Index, nông sản miền Tây mỗi ngày (chỉ số liệu, không khuyên mua bán) | Phần VN-Index và cổ phiếu đã có qua QĐ-70 (04/12/2026); giá vàng, USD, nông sản vẫn chờ người dùng chọn |
 | 19/11/2026 | Người dùng | Chat theo phiên đặt tên như Claude: danh sách phiên (đổi tên, ghim, tìm, xóa), mở lại phiên cũ để chat tiếp, thay cho tách phiên tự động lúc 04:00 làm tin cũ khó tìm. Tin cũ hiện vẫn lưu ở máy chủ, chỉ thiếu màn danh sách | Sau V1, khi người dùng gọi |
 
 ## 5. Thỏa thuận giữa agent

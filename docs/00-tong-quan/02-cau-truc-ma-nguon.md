@@ -63,10 +63,12 @@ backend/
         models.py               bảng tài khoản Google, trạng thái đồng bộ, outbox
         oauth.py  calendar.py  tasks.py  gmail.py  people.py  drive.py  sheets.py  maps.py
       r2.py                     Cloudflare R2
+      stock_feed/client.py      cổng số liệu chỉ đọc của bot chứng khoán giả lập (QĐ-70)
     modules/
       __init__.py               ENABLED_MODULES
       setting/  file/  memory/  chat/  expense/  inbox/  task/  calendar/  trip/  report/  device/
       health/                   (V2)
+      stock/                    Chứng khoán (QĐ-70): tín hiệu từ lệnh của bot giả lập, sổ danh mục tự ghi; sau cờ FEATURE_STOCK
       <tên module>/
         models.py               bảng
         schemas.py              dữ liệu vào ra
@@ -106,6 +108,7 @@ app/
       constants/query-keys.ts
     modules/
       chat/  inbox/  calendar/  expense/  trip/  report/  setting/
+      stock/                    màn Chứng khoán và màn một mã (QĐ-70), chỉ hiện khi cờ stock bật
       <tên module>/{api,components,hooks,pages,types,utils}
   android/                      dự án Android do Capacitor sinh
     app/src/main/java/vn/io/baohuynh/troly/

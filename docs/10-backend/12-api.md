@@ -115,7 +115,7 @@ Danh sách `type` và trường theo `20-bo-nao-ai.md` mục 3.8; **vỏ phẳng
 | `memory_changed` | `version`, `text`, `undo_version` |
 | `choices` | `options[]` (`label`, `value`), tối đa 5 |
 
-`confirm` không có `kind`, `require_unlock` (K6, QĐ-27). Giá trị `screen`: `chat`, `inbox`, `inbox_conversation`, `calendar_day`, `event_detail`, `task_list`, `task_detail`, `expense_list`, `expense_detail`, `trip_list`, `trip_detail`, `report`, `search`, `note_detail`, `file_detail`, `settings_google`, `settings_listened_apps`, `settings_device_check`, `settings_profile`, `settings_ai_cost`. URL bản đồ luôn do `trip/service.py` dựng.
+`confirm` không có `kind`, `require_unlock` (K6, QĐ-27). Giá trị `screen`: `chat`, `inbox`, `inbox_conversation`, `calendar_day`, `event_detail`, `task_list`, `task_detail`, `expense_list`, `expense_detail`, `trip_list`, `trip_detail`, `report`, `search`, `note_detail`, `file_detail`, `settings_google`, `settings_listened_apps`, `settings_device_check`, `settings_profile`, `settings_ai_cost`, `stock` (màn Chứng khoán), `stock_symbol` (màn một mã, `params.symbol` là mã cổ phiếu, ví dụ `FPT`; QĐ-70). URL bản đồ luôn do `trip/service.py` dựng.
 
 ## 4. Dữ liệu cần
 
@@ -251,6 +251,21 @@ Lỗi chung (`AUTH_*`, `VALIDATION_ERROR`, `NOT_FOUND`, `RATE_LIMITED`, `INTERNA
 | GET | `/device/release` | U/D | `current_version_code` | `{update_available, required, latest}`; `latest.download_url` ký mới mỗi lần gọi, sống `latest.download_expires_in` giây (1.800); app gọi lại lúc bấm tải | V1.0 |
 | POST | `/device/health` | D | `days[]` | `{accepted}` | V2 |
 
+**Chứng khoán** (QĐ-70; chỉ có khi `FEATURE_STOCK`; chỉ tài khoản chủ, tài khoản người nhà nhận 403 `OWNER_ONLY`; chi tiết mục 5.11)
+
+| PT | Đường dẫn | Quyền | Đầu vào | Đầu ra `data` | Bản |
+|---|---|---|---|---|---|
+| GET | `/stock/overview` | U | | thẻ `{status (ok, disabled, error), message, data}`, luôn 200: `data = {index, session, bots, board (mỗi dòng thêm held_shares), portfolio: Portfolio, new_signals}` | QĐ-70 |
+| GET | `/stock/symbols/{symbol}` | U | `symbol` 2 tới 10 chữ hoặc số, sai dạng thì 400 | thẻ như trên: `data` là nguyên hồ sơ mã của cổng số liệu, thêm `my: Holding` hoặc `null` và `signals: Signal[]` (10 tín hiệu gần nhất của mã); mã ngoài rổ thì `status = error` | QĐ-70 |
+| GET | `/stock/signals` | U | `status` (`new`, `followed`, `skipped`, `expired`, `all`; mặc định `all`), `limit` (mặc định 50, tối đa 200) | `{items: Signal[]}`, mới nhất trước | QĐ-70 |
+| POST | `/stock/signals/{id}/follow` | U | `shares`, `price_vnd`, `fee_vnd`, `traded_at`, `note` | `{signal: Signal, trade: Trade}` (200): ghi một lệnh vào sổ thật (mã, chiều lấy từ tín hiệu) rồi nối với tín hiệu; đã `followed` hoặc `skipped` thì 409 `CONFLICT` | QĐ-70 |
+| POST | `/stock/signals/{id}/skip` | U | | `Signal`; đã quyết thì 409 `CONFLICT` | QĐ-70 |
+| GET | `/stock/portfolio` | U | | `Portfolio` | QĐ-70 |
+| GET, POST | `/stock/trades` | U | `limit` (mặc định 100, tối đa 500) / `symbol`, `side` (`buy`, `sell`), `shares`, `price_vnd`, `fee_vnd`, `traded_at`, `note` | `{items: Trade[]}`, mới nhất trước / `Trade` (201); bán quá số đang giữ thì 400 có `fields.shares` | QĐ-70 |
+| DELETE | `/stock/trades/{id}` | U | | `{deleted: id}`; xóa cứng; xóa lệnh mua làm sổ âm thì 400 | QĐ-70 |
+| GET, POST | `/stock/cash` | U | / `kind` (`deposit`, `withdraw`), `amount_vnd`, `happened_at`, `note` | `{items: Cash[]}` (tối đa 200 dòng, mới nhất trước) / `Cash` (201) | QĐ-70 |
+| DELETE | `/stock/cash/{id}` | U | | `{deleted: id}`; xóa cứng | QĐ-70 |
+
 Bỏ theo QĐ-27: `/users`, `/me/export`, `DELETE /me`, `/consents`, `/admin/audit-log`, `/admin/releases`, `/device/web-bundle`, `/dev/jobs/*`; `/admin/worker` thành `/system/status`.
 
 ### 5.2 Chat
@@ -307,7 +322,7 @@ data: {"assistant_message":{"id":884,"model":"claude-haiku-5-5"},"usage":{"input
 
 - `Expense`: `{id, amount_vnd, kind, account, account_last4, to_account, to_account_last4, category, merchant, place, note, spent_at, source, parser, parse_confidence, needs_review}`. Không có số dư (QĐ-22). `total_expense_vnd` không tính `transfer`.
 - `Conversation`: `{conversation_key, app, title, is_group, last_sender, last_text, last_posted_at, unread_count, importance, is_private, account_email}`; `InboxMessage` cũng có `account_email` (Gmail, QĐ-50).
-- `InboxMessage` có thêm (QĐ-52) `is_self`, `media: [{type, name, size, mime, status, file_id}]` (mở bằng `GET /files/{file_id}`), `recalled_at`, `quote`. Bot gửi Zalo thay chỉ qua thẻ `send_zalo_message` (`zalo.service.request_send`). Route `/zalo/*` và `/internal/zalo/events` chỉ có khi `FEATURE_ZALO_BRIDGE`; `GET /system/status` có `features: {gym, connectors, zalo_bridge}`.
+- `InboxMessage` có thêm (QĐ-52) `is_self`, `media: [{type, name, size, mime, status, file_id}]` (mở bằng `GET /files/{file_id}`), `recalled_at`, `quote`. Bot gửi Zalo thay chỉ qua thẻ `send_zalo_message` (`zalo.service.request_send`). Route `/zalo/*` và `/internal/zalo/events` chỉ có khi `FEATURE_ZALO_BRIDGE`; `GET /system/status` có `features: {gym, connectors, zalo_bridge, stock}`; `stock` chỉ `true` với tài khoản chủ khi `FEATURE_STOCK` bật (QĐ-70).
 - Riêng tư: `POST /inbox/rules` với `kind = private_conversation`, `value = <conversation_key>`. Tin riêng tư hiện trong app và `GET /search`, không bao giờ ra công cụ AI (`search_everything`, công cụ hộp tin).
 - Danh sách hộp tin, tin trong cuộc trò chuyện phân trang bằng `cursor`, trả `next_cursor`.
 - Gửi Gmail chỉ qua thẻ duyệt (`tool_name = send_gmail_draft`); trước khi gửi so nội dung với `body_hash`, khác thì `ACTION_PAYLOAD_CHANGED`.
@@ -352,6 +367,19 @@ data: {"assistant_message":{"id":884,"model":"claude-haiku-5-5"},"usage":{"input
 | `GET /chinh-sach-rieng-tu` | Dữ liệu thu, gửi tới đâu, giữ bao lâu; Google cần trang này cho màn đồng ý OAuth |
 | `GET /tai-app` | Bản APK mới nhất từ `latest.json`, `sha256`, nút tải, các bước cài trên Galaxy S25+ (`50-ha-tang-trien-khai.md`); `Cache-Control: no-store`; nút tải trỏ tới `/tai-app/apk` nên trang mở lâu vẫn tải được |
 | `GET /tai-app/apk` | 302 sang link R2 ký mới (1.800 giây) của APK mới nhất; chưa có bản phát hành thì 404 |
+
+### 5.11 Chứng khoán (QĐ-70)
+
+Trợ lý chỉ đọc số liệu của bot giả lập và giữ sổ người dùng tự ghi; không đường nào đặt lệnh hay nối tài khoản chứng khoán. Bảng và luật sổ ở `11-co-so-du-lieu.md` mục 3.17.
+
+- `Signal`: `{id, bot_id, bot_name, symbol, side (buy, sell), shares, price_vnd, amount_vnd, pnl_vnd, reason, traded_at, status (new, followed, skipped, expired), decided_at, trade_id, guard, levels}`. `shares`, `price_vnd` có thể `null`; `pnl_vnd` là lãi lỗ của bot, chỉ ở lệnh bán; `guard = {stop_loss_pct, trail_after_pct, trailing_pct, take_profit_pct, max_hold_days}` hoặc `null`; `levels = {stop_price_vnd, trail_start_price_vnd, take_profit_price_vnd, sellable_at}` chỉ có ở lệnh mua có giá và có `guard`.
+- `Trade`: `{id, symbol, side, shares, price_vnd, fee_vnd, traded_at, signal_id, note}`. `Cash`: `{id, kind, amount_vnd, happened_at, note}`.
+- `Holding`: `{symbol, name, shares, avg_price_vnd, cost_vnd, price_vnd, value_vnd, pnl_vnd, pnl_pct}`. `Portfolio`: `{deposited_vnd (nạp trừ rút), cash_vnd, holdings: Holding[], holdings_value_vnd, total_value_vnd, pnl_vnd, pnl_pct, realized_pnl_vnd, prices_ok}`. Giá hiện tại lấy từ bảng giá của cổng số liệu; không lấy được giá của một mã đang giữ (cổng hỏng hoặc bảng giá thiếu mã) thì `prices_ok = false`, `holdings_value_vnd`, `total_value_vnd`, `pnl_vnd`, `pnl_pct` là `null`; tiền mặt, giá vốn, lãi đã chốt vẫn có.
+- Thẻ của `/stock/overview`, `/stock/symbols/{symbol}`: `disabled` khi chưa đặt `STOCK_FEED_URL`; `error` khi cổng không trả lời, từ chối khóa, hoặc mã không thuộc rổ; `message` là câu tiếng Việt để hiện, `data = null`. Màn hình không chết khi dịch vụ bot hỏng.
+- Số liệu của bot trong `index`, `session`, `bots`, `board` và hồ sơ mã giữ nguyên dạng cổng trả: tiền là đồng (kể cả trường tên `_usd` trong `bots[].positions`), thời gian là giây epoch. Phần của trợ lý (`portfolio`, `my`, `signals`) theo quy ước mục 3.1.
+- Thân `POST` không nhận trường lạ (400). `shares` nguyên dương, tối đa 100.000.000; `price_vnd` dương, tối đa 100.000.000; `fee_vnd` không âm, bỏ trống thì mua tính 0,15% giá trị lệnh, bán 0,25%; `amount_vnd` dương, tối đa 1.000.000.000.000; `note` tối đa 500 ký tự; `traded_at`, `happened_at` bỏ trống là bây giờ, không quá 1 ngày ở tương lai.
+- `follow` nhận số người dùng khớp thật, không lấy số của bot; tín hiệu `expired` vẫn ghi theo được. Xóa lệnh thật thì tín hiệu nối với nó giữ `followed`, `trade_id` thành `null`.
+- Mã lỗi: 400 `VALIDATION_ERROR` (có `fields`), 403 `OWNER_ONLY`, 404 `NOT_FOUND` (tín hiệu, lệnh, khoản nạp rút không có hoặc không thuộc người gọi), 409 `CONFLICT` (tín hiệu đã quyết). Mã của cổng số liệu (`STOCK_FEED_NOT_CONNECTED`, `STOCK_FEED_UNAVAILABLE`, `STOCK_SYMBOL_UNKNOWN`) không ra HTTP ở các đường này mà thành `status` của thẻ; công cụ AI trả các mã đó cho model.
 
 ## 6. Kiểm thử
 

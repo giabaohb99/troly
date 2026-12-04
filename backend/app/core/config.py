@@ -50,6 +50,11 @@ class Settings(BaseSettings):
     gym_base_url: str = ""
     gym_api_key: str = ""
     gym_username: str = ""
+    # Chứng khoán: cổng số liệu chỉ đọc của bot giả lập (kho botgiaolap, /api/ck/feed). Trợ lý chỉ đọc số liệu
+    # và giữ sổ lệnh người dùng tự ghi, không đặt lệnh thật. Khóa gửi ở header X-Integration-Key (trống thì bỏ).
+    feature_stock: bool = False
+    stock_feed_url: str = ""
+    stock_feed_key: str = ""
 
     r2_account_id: str = ""
     r2_access_key_id: str = ""

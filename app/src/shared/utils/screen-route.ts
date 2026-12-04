@@ -57,6 +57,13 @@ export function screenToRoute(screen: string, params: Record<string, string | nu
     case 'book_reader':
       if (!p.book_id) return '/sach'
       return p.page ? `/sach/${p.book_id}?trang=${p.page}` : `/sach/${p.book_id}`
+    // Chứng khoán: nút Mở màn Chứng khoán, Xem mã (params.symbol là mã cổ phiếu, ví dụ "FPT").
+    case 'stock':
+      return '/chung-khoan'
+    case 'stock_symbol': {
+      const symbol = String(p.symbol ?? '').trim().toUpperCase()
+      return /^[A-Z0-9]{1,10}$/.test(symbol) ? `/chung-khoan/${symbol}` : '/chung-khoan'
+    }
     default:
       return screen.startsWith('settings_') ? '/cai-dat' : '/'
   }

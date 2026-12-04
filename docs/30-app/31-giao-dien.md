@@ -28,8 +28,8 @@ Màn chưa tới phase vẫn có ô trên thanh dưới, hiện trạng thái r�
 
 Chép nguyên luật giao diện của app gym (ĐX-31-02):
 
-- React 19, Vite (cổng 5190, `50`), TypeScript, Tailwind 4 cấu hình bằng CSS ở `src/index.css`, shadcn trong `src/shared/ui/`, TanStack Query, react-router, sonner, recharts.
-- Màu chỉ là token (`:root` sáng và `.dark` tối), cấm hex lẻ. Giao diện **Theo máy** (mặc định), **Sáng** hoặc **Tối** chọn ở Cài đặt, lưu trên máy (QĐ-37, `src/core/theme.ts`); thanh trạng thái và thanh điều hướng Android đổi màu theo (`System.setBarStyle`). Bộ token khởi đầu là của app gym; thêm `--app-1` tới `--app-6` (nhãn app trong Hộp tin), `--income`, `--transfer`.
+- React 19, Vite (cổng 5190, `50`), TypeScript, Tailwind 4 cấu hình bằng CSS ở `src/index.css`, shadcn trong `src/shared/ui/`, TanStack Query, react-router, sonner. Thư viện biểu đồ duy nhất là `lightweight-charts` (Apache-2.0, QĐ-71) cho biểu đồ nến của màn một mã chứng khoán, nạp chậm cùng màn đó nên không vào gói chính; dưới biểu đồ có dòng ghi nguồn *TradingView Lightweight Charts*.
+- Màu chỉ là token (`:root` sáng và `.dark` tối), cấm hex lẻ. Giao diện **Theo máy** (mặc định), **Sáng** hoặc **Tối** chọn ở Cài đặt, lưu trên máy (QĐ-37, `src/core/theme.ts`); thanh trạng thái và thanh điều hướng Android đổi màu theo (`System.setBarStyle`). Bộ token khởi đầu là của app gym; thêm `--app-1` tới `--app-6` (nhãn app trong Hộp tin), `--income`, `--transfer`; năm token bảng giá chứng khoán theo lệ Việt Nam (QĐ-70), có cả bản sáng và tối: `--stock-up` (tăng, xanh lá), `--stock-down` (giảm, đỏ), `--stock-ref` (tham chiếu, vàng), `--stock-ceiling` (trần, tím), `--stock-floor` (sàn, xanh lơ).
 - Icon chỉ `lucide-react`, cấm emoji. Thông báo, xác nhận, nhập liệu bằng `sonner`, `ConfirmDialog`, `Dialog`; cấm `alert`, `confirm`, `prompt`. Nút lưu chặn bấm đúp bằng `useRef`.
 - Cột giữa `max-w-lg`, lề 16 px, vùng an toàn `env(safe-area-inset-*)`, vùng chạm từ 44 px.
 - Tiền `45.000 đ`, tóm tắt `45k`, `1,2 tr`; ngày `Thứ Hai, 18/11`; giờ 24 giờ, giờ Việt Nam.
@@ -38,7 +38,7 @@ Chép nguyên luật giao diện của app gym (ĐX-31-02):
 
 ### 3.2 Điều hướng
 
-Thanh dưới 5 ô (ĐX-31-01): **Trợ lý** (`MessageCircle`), **Hộp tin** (`Inbox`, chấm số tin quan trọng chưa xem), **Lịch** (`CalendarDays`), **Chi tiêu** (`Wallet`), **Thêm** (`LayoutGrid`, tấm trượt gồm Lịch trình, Báo cáo, Cài đặt).
+Thanh dưới 5 ô (ĐX-31-01): **Trợ lý** (`MessageCircle`), **Hộp tin** (`Inbox`, chấm số tin quan trọng chưa xem), **Lịch** (`CalendarDays`), **Chi tiêu** (`Wallet`), **Thêm** (`LayoutGrid`, tấm trượt gồm Lịch trình, Báo cáo, Cài đặt). Mục **Chứng khoán** (`CandlestickChart`, QĐ-70) chỉ hiện trong tấm Thêm và thanh bên của màn rộng khi cờ `stock` bật.
 
 | Đường dẫn | Màn |
 |---|---|
@@ -50,6 +50,7 @@ Thanh dưới 5 ô (ĐX-31-01): **Trợ lý** (`MessageCircle`), **Hộp tin** (
 | `/chi-tieu?ky=` | Chi tiêu |
 | `/lich-trinh`, `/lich-trinh/:id?ngay=` | Lịch trình |
 | `/bao-cao?ky=` | Báo cáo |
+| `/chung-khoan?the=bang-gia\|danh-muc\|bot` (bỏ `the` là thẻ Tín hiệu), `/chung-khoan/:symbol` | Chứng khoán, một mã (QĐ-70); cờ `stock` tắt thì về `/` |
 | `/cai-dat`, `/cai-dat/<mục>` | Cài đặt |
 | `/dang-nhap`, `/thiet-lap` | Đăng nhập, Thiết lập máy |
 
@@ -70,7 +71,7 @@ Hành động đến qua sự kiện `action` của luồng SSE và mảng `acti
 | `confirm` | Thẻ duyệt | Mục dưới |
 | `choices` | Hàng nút gợi ý nhỏ | Gửi `value` như tin của người dùng |
 
-`type` lạ bị bỏ qua. Giá trị `screen` và đường dẫn: `chat` (`/`), `inbox`, `inbox_conversation` (`conversation_key`), `calendar_day` (`date`), `event_detail`, `task_list`, `task_detail`, `expense_list`, `expense_detail`, `trip_list`, `trip_detail` (`day_no`), `report`, `settings_google`, `settings_listened_apps`, `settings_device_check`, `settings_profile`, `settings_ai_cost`.
+`type` lạ bị bỏ qua. Giá trị `screen` và đường dẫn: `chat` (`/`), `inbox`, `inbox_conversation` (`conversation_key`), `calendar_day` (`date`), `event_detail`, `task_list`, `task_detail`, `expense_list`, `expense_detail`, `trip_list`, `trip_detail` (`day_no`), `report`, `settings_google`, `settings_listened_apps`, `settings_device_check`, `settings_profile`, `settings_ai_cost`, `stock` (`/chung-khoan`), `stock_symbol` (`symbol`, thành `/chung-khoan/<MÃ>` viết hoa; mã không phải 1 tới 10 chữ hoặc số thì về `/chung-khoan`).
 
 **Thẻ duyệt chỉ cho** (QĐ-27): gửi thư Gmail, lưu sự kiện có khách mời, chia sẻ tệp ra ngoài, trả lời tin (V2), xóa hàng loạt, xóa cả chuyến. Không có vân tay.
 
@@ -337,6 +338,26 @@ Thẻ **Tập luyện** (QĐ-54) cuối màn Báo cáo, tải riêng `GET /repor
 
 **Kết nối (QĐ-56, thay màn DEGO của QĐ-55):** Cài đặt → *Kết nối* (`/cai-dat/ket-noi`, đường dẫn sâu `troly://settings/connectors?ok=1&id=`, màn `settings_connectors`): danh sách kết nối (tên, *Chưa nối* / *Đã nối tài khoản X* / *Cần nối lại*). *Thêm kết nối*: tên, địa chỉ MCP, chip gợi ý ERP DEGO (`GET /connectors/presets` trả `{items}`); máy chủ có OAuth thì mở trang đăng nhập của hệ thống trong trình duyệt của app (người dùng nhập mật khẩu, đồng ý trên trang đó, về app báo đã nối; lỗi về theo mã `loi` gồm `huy`, `state`, `iss`, `token`, `loi`, app tự hiện câu); không có OAuth thì ô dán khóa (che, không tự điền). Màn một kết nối (`/cai-dat/ket-noi/:id`): trạng thái, *Kết nối*/*Nối lại* hoặc *Nhập khóa*/*Đổi khóa*, danh sách công cụ (tên hiển thị, mô tả; công cụ đọc nhãn *đọc*), mỗi công cụ ghi một công tắc (mặc định tắt, bật có cảnh báo, ghi vẫn qua thẻ duyệt; gửi `PATCH /connectors/{id}` với cả danh sách `write_tools_enabled`), *Gỡ kết nối* (hỏi lại). Chat: nút *Kết nối* cạnh Tìm web khi đã nối ít nhất một hệ thống, giữ tới khi tắt, gửi `use_connectors: true`; hành động `connect` của trợ lý chạy đúng luồng trên (có `connector_id` thì đăng nhập, không thì mở form thêm điền sẵn). API đã chốt với agent Google, cờ `use_connectors` (`true` hoặc danh sách id) và hành động `connect` đã chốt với agent AI (25/11); ẩn khi cờ `connectors` tắt.
 
+#### Chứng khoán (QĐ-70, cờ `stock`, chỉ tài khoản chủ)
+
+Trợ lý chỉ hiện số liệu và ghi sổ, không đặt lệnh. Mọi chỗ nói về bot đều ghi rõ *giả lập*; chữ trên màn chỉ thuật lại, không khuyên mua bán. Màn rộng cho cột giữa rộng hơn (`lg:max-w-6xl`) để chia hai, ba cột.
+
+**Màn chính** `/chung-khoan` (`GET /stock/overview`, làm mới 30 giây khi màn đang mở): dải đầu trang có VN-Index, mức tăng giảm, trạng thái phiên, giờ quét gần nhất; bốn thẻ, thẻ đang xem nằm ở tham số `the`.
+
+- **Tín hiệu** (mặc định; số tín hiệu mới ở nhãn thẻ): lọc *Mới*, *Đã làm theo*, *Đã bỏ qua*, *Hết hạn*, *Tất cả*. Mỗi thẻ tín hiệu: nhãn MUA hoặc BÁN, mã (chạm mở màn mã), tên bot giả lập, số cổ phiếu, giá, giá trị, lãi lỗ của bot với lệnh bán, lý do của bot, các mốc bán của bot với lệnh mua, câu nhắc giả lập. Ba nút: *Đã làm theo* mở hộp ghi lệnh (mã và chiều theo tín hiệu, số và giá điền sẵn, người dùng sửa thành số khớp thật; `POST /stock/signals/{id}/follow`), *Bỏ qua* (`.../skip`), *Hỏi thêm* mở Chat với câu hỏi điền sẵn ở ô nhập (`/?hoi=`), người dùng tự bấm gửi. Tín hiệu đã quyết chỉ còn dòng trạng thái và *Hỏi thêm*; máy chủ trả 409 thì báo toast và tải lại danh sách.
+- Ô giá trong hộp ghi lệnh nhận hai cách gõ: theo nghìn đồng (`46.8`, `46,85`, `20` là 46.800 đ, 46.850 đ, 20.000 đ) hoặc đủ số (`46800`, `46.800`); giá dưới 1.000 đ gõ dạng `0.95`. Dưới ô luôn có dòng xem trước giá trị lệnh.
+- **Bảng giá**: rổ 100 mã, cột Mã, Giá, %, KL, Điểm, P/E, ROE; tìm theo mã hoặc tên (gõ không dấu), lọc theo ngành, chỉ mã đang giữ, sắp theo cột; màu giá theo năm token `--stock-*` kèm chú giải; mã đang giữ thật có icon `Briefcase`. Chạm một dòng mở màn mã.
+- **Danh mục**: sổ thật tự ghi (`GET /stock/portfolio`). Hai nút *Ghi lệnh* và *Ghi nạp, rút*; khối *Sổ thật* (tổng giá trị, lời lỗ, tiền mặt, đã nạp trừ rút, giá trị cổ phiếu, lời lỗ đã chốt), danh sách *Đang giữ*, *Lịch sử* lệnh và nạp rút (xóa có hỏi lại). `prices_ok = false` thì dải cảnh báo *Chưa lấy được giá hiện tại...*, các ô giá trị ghi *Chưa có giá*.
+- **Bot**: mỗi bot giả lập một thẻ: tài sản và tiền mặt giả lập, vốn đầu, lời lỗ, số lệnh thắng thua, mã đang giữ, các mốc bán; nhãn *Có Claude nhận định*, *Đang tạm dừng*.
+
+Thẻ của máy chủ `disabled` hoặc `error` thì hiện câu `message` thay cho số liệu; Tín hiệu và Danh mục (dữ liệu trong DB của trợ lý) vẫn dùng được khi dịch vụ bot hỏng.
+
+**Màn một mã** `/chung-khoan/:symbol` (`GET /stock/symbols/{symbol}`, làm mới 60 giây): đầu trang có nút quay lại, *Hỏi trợ lý về mã này* (mở Chat với câu hỏi điền sẵn), *Ghi lệnh* (điền sẵn mã và giá hiện tại); giá, mức thay đổi so với tham chiếu, nhãn trần hoặc sàn, giờ cập nhật; khối số chính (tham chiếu, trần, sàn, khối lượng, vốn hóa, khối ngoại, P/E, P/B, ROE, điểm cơ bản, cổ tức, nước ngoài nắm giữ); khối *Đang giữ thật* khi sổ có mã này; **biểu đồ nến ngày** kèm khối lượng, MA20, MA50, chọn 1 tháng, 3 tháng (mặc định), 6 tháng, 1 năm, màu lấy từ token nên theo giao diện sáng tối, nến tới phiên đã đóng gần nhất (chưa gồm hôm nay). Bốn thẻ con: *Tổng quan* (điểm cơ bản so với mã cùng nhóm, đà giá và rủi ro, tín hiệu kỹ thuật, giá chờ khớp), *Tài chính* (chỉ số từ báo cáo gần nhất; đánh giá và giá mục tiêu của công ty chứng khoán ghi rõ là ý kiến bên ngoài), *Tin tức* (tiêu đề mở liên kết ngoài, nhãn tích cực, tiêu cực là của nguồn tin), *Bot* (mỗi bot nghĩ gì về mã, bot nào đang giữ, các lần Claude nhận định cho bot, tín hiệu gần đây của mã).
+
+Hộp *Ghi lệnh*: chiều mua bán, mã, số cổ phiếu, giá khớp, phí và thuế (bỏ trống thì máy chủ tính), thời điểm khớp, ghi chú. Hộp *Ghi nạp, rút tiền*: loại, số tiền (gõ `10tr`, `500k` được), thời điểm, ghi chú. Ghi xong làm mới mọi truy vấn chứng khoán.
+
+**Tin báo trong Chat**: tín hiệu của các bot được chọn hiện thành tin của trợ lý trong phiên *Chứng khoán*, nhãn nguồn *Bot chứng khoán giả lập*, kèm ba nút `choices` (*Đã làm theo*, *Bỏ qua*, *Hỏi thêm về* kèm mã) và nút mở màn mã; máy báo bằng thông báo `chat_done` sẵn có.
+
 #### Cài đặt
 
 | Mục | Phase | Nội dung |
@@ -392,6 +413,7 @@ Không có bảng riêng. Cần từ `11`: `tab_pending_action` (thẻ duyệt),
 | Lịch và việc | `/calendar/events`, `/tasks`, `/tasks/{id}/complete`, `/tasks/{id}/resolve-remote-delete`, `/calendar/reminders` |
 | Lịch trình | `/trips`, `/trips/{id}`, `/stops/{stop_id}/resolve`, `/options/{option_id}/choose`, `/map-links`, `/export-docx`, `/to-calendar`, `/jobs/{id}` |
 | Báo cáo | `/reports/dashboard`, `/reports/ai-cost` |
+| Chứng khoán | `/stock/overview`, `/stock/symbols/{symbol}`, `/stock/signals`, `/stock/signals/{id}/follow`, `/skip`, `/stock/portfolio`, `/stock/trades`, `/stock/cash`; cờ `stock` từ `/system/status` |
 | Cài đặt | `/memory/profile`, `/devices`, `/devices/listened-apps`, `/settings`, `/google/status`, `/google/connect`, `/google/disconnect`, `/google/outbox`, `/device/release` |
 
 Query key đặt hết ở `src/shared/constants/query-keys.ts`.
