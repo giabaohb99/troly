@@ -58,7 +58,10 @@ def test_overview_joins_feed_with_real_ledger(auth_client, db, user, feed):
     card = _data(auth_client.get(f"{BASE}/overview"))
     assert (card["status"], card["message"]) == ("ok", None)
     data = card["data"]
-    assert set(data) == {"index", "session", "bots", "board", "portfolio", "new_signals", "active_alerts"}
+    assert set(data) == {
+        "index", "session", "bots", "totals", "benchmark", "board", "portfolio", "new_signals", "active_alerts"
+    }
+    assert data["totals"] is None and data["benchmark"] is None  # cổng bản cũ chưa trả hai trường này: chuyển nguyên null
     assert data["active_alerts"] == 0
     assert data["index"] == {"value": 1659.55, "change_pct": 0.59} and data["session"]["live"] is True
     assert data["bots"][0]["id"] == "chuyen-gia" and data["bots"][0]["positions"][0]["symbol"] == "FRT"

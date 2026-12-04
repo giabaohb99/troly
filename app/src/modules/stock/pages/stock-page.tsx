@@ -2,6 +2,7 @@ import { RefreshCw } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { BoardTab } from '@/modules/stock/components/board-tab'
 import { BotsTab } from '@/modules/stock/components/bots-tab'
+import { OverviewTab } from '@/modules/stock/components/overview-tab'
 import { PortfolioTab } from '@/modules/stock/components/portfolio-tab'
 import { SignalsTab } from '@/modules/stock/components/signals-tab'
 import { StatusNote, TabBar, type TabItem } from '@/modules/stock/components/stock-ui'
@@ -15,8 +16,10 @@ import { PageHeader } from '@/shared/components/page-header'
 import { SkeletonList } from '@/shared/components/skeleton-list'
 import { cn } from '@/shared/utils/cn'
 
-type TabKey = 'tin-hieu' | 'bang-gia' | 'danh-muc' | 'bot'
-const TAB_KEYS: TabKey[] = ['tin-hieu', 'bang-gia', 'danh-muc', 'bot']
+type TabKey = 'tong-quan' | 'tin-hieu' | 'bang-gia' | 'danh-muc' | 'bot'
+const TAB_KEYS: TabKey[] = ['tong-quan', 'tin-hieu', 'bang-gia', 'danh-muc', 'bot']
+// Thẻ mở đầu: không có ?the= thì vào Tổng quan.
+const DEFAULT_TAB: TabKey = 'tong-quan'
 
 // Dải đầu trang: VN-Index, mức tăng giảm, trạng thái phiên.
 function MarketStrip({ data, refreshing }: { data: Overview; refreshing: boolean }) {
@@ -49,20 +52,22 @@ function MarketStrip({ data, refreshing }: { data: Overview; refreshing: boolean
 export function StockPage() {
   const [params, setParams] = useSearchParams()
   const requested = params.get('the') as TabKey | null
-  const tab: TabKey = requested && TAB_KEYS.includes(requested) ? requested : 'tin-hieu'
+  const tab: TabKey = requested && TAB_KEYS.includes(requested) ? requested : DEFAULT_TAB
+  const openTab = (value: TabKey) => setParams(value === DEFAULT_TAB ? {} : { the: value }, { replace: true })
   const overview = useStockOverview()
   const card = overview.data
   const data = card?.status === 'ok' ? card.data : null
   const unavailable = card && card.status !== 'ok' ? { status: card.status, message: card.message } : null
 
   const tabs: TabItem<TabKey>[] = [
+    { value: 'tong-quan', label: 'Tổng quan' },
     { value: 'tin-hieu', label: 'Tín hiệu', badge: data?.new_signals },
     { value: 'bang-gia', label: 'Bảng giá' },
     { value: 'danh-muc', label: 'Danh mục' },
     { value: 'bot', label: 'Bot' },
   ]
 
-  // Bảng giá và Bot cần số liệu từ dịch vụ bot; dịch vụ hỏng thì hiện câu báo, hai thẻ còn lại vẫn dùng được.
+  // Tổng quan, Bảng giá và Bot cần số liệu từ dịch vụ bot; dịch vụ hỏng thì hiện câu báo, hai thẻ còn lại vẫn dùng được.
   const marketFallback = overview.isPending ? (
     <SkeletonList rows={6} />
   ) : overview.isError ? (
@@ -78,7 +83,8 @@ export function StockPage() {
       {overview.isPending && <div className="h-14 animate-pulse rounded-2xl bg-secondary" aria-busy="true" aria-label="Đang tải" />}
       {data && <MarketStrip data={data} refreshing={overview.isFetching && !overview.isPending} />}
       {unavailable && (tab === 'tin-hieu' || tab === 'danh-muc') && <StatusNote status={unavailable.status} message={unavailable.message} />}
-      <TabBar tabs={tabs} value={tab} label="Các thẻ của màn Chứng khoán" onChange={(value) => setParams(value === 'tin-hieu' ? {} : { the: value }, { replace: true })} />
+      <TabBar tabs={tabs} value={tab} label="Các thẻ của màn Chứng khoán" onChange={openTab} />
+      {tab === 'tong-quan' && (data ? <OverviewTab data={data} onOpen={openTab} /> : marketFallback)}
       {tab === 'tin-hieu' && <SignalsTab />}
       {tab === 'bang-gia' && (data ? <BoardTab rows={data.board} /> : marketFallback)}
       {tab === 'danh-muc' && <PortfolioTab />}

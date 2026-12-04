@@ -2,7 +2,8 @@ import { http, HttpResponse } from 'msw'
 import type { Alert, AlertKind, BoardRow, Bot, Candle, Cash, Guard, Holding, Portfolio, Signal, SymbolDetail, Trade } from '@/modules/stock/types/stock'
 
 // API giả cho màn Chứng khoán (`npm run dev:mock`). Mọi con số ở đây là số bịa cho đủ hình màn, không phải giá thật.
-// localStorage troly.mock.stock = "error" hoặc "disabled" để xem thẻ trạng thái khi dịch vụ bot hỏng hoặc chưa bật.
+// localStorage troly.mock.stock = "error" hoặc "disabled" để xem thẻ trạng thái khi dịch vụ bot hỏng hoặc chưa bật;
+// "old" giả máy chủ cũ chưa có totals, benchmark, series (thẻ Tổng quan phải tự tính tổng và bỏ biểu đồ).
 
 const API = '/api/v1'
 const ok = <T>(data: T, status = 200) => HttpResponse.json({ success: true, message: '', data }, { status })
@@ -93,6 +94,8 @@ const GUARDS: Record<string, Guard> = {
   'bat-day': { stop_loss_pct: -6, trail_after_pct: 5, trailing_pct: 4, take_profit_pct: 8, max_hold_days: 15 },
   claude: { stop_loss_pct: -7, trail_after_pct: 8, trailing_pct: 7, take_profit_pct: 15, max_hold_days: 30 },
   'chuyen-gia': { stop_loss_pct: -10, trail_after_pct: 12, trailing_pct: 8, take_profit_pct: 25, max_hold_days: 90 },
+  'gia-tri': { stop_loss_pct: -12, trail_after_pct: 15, trailing_pct: 10, take_profit_pct: 30, max_hold_days: 120 },
+  'moi-tao': { stop_loss_pct: -7, trail_after_pct: 8, trailing_pct: 7, take_profit_pct: 15, max_hold_days: 30 },
 }
 
 const BOT_INFO = [
@@ -100,7 +103,37 @@ const BOT_INFO = [
   { id: 'bat-day', name: 'Bắt đáy', uses_claude: false, description: 'Ngược với Theo đà: mua mã đã rơi sâu khỏi đỉnh 20 phiên, RSI thấp, hôm nay bắt đầu xanh lại. Cắt lỗ 6%; lãi từng đạt 5% thì bám đỉnh, rơi 4% là bán; lãi 8% chốt nửa; giữ tối đa 15 ngày.', holds: [['BID', 100, 29_845], ['CII', 200, 12_118], ['MWG', 43, 68_946]] },
   { id: 'claude', name: 'Claude', uses_claude: true, description: 'Bộ lọc rộng hơn Theo đà; mã qua bộ lọc thì Claude đọc số liệu giá, khối lượng, khối ngoại rồi quyết mua hay bỏ, kèm lý do. Cắt lỗ 7%; lãi từng đạt 8% thì bám đỉnh, rơi 7% là bán; lãi 15% chốt nửa; giữ tối đa 30 ngày.', holds: [['FRT', 19, 157_216]] },
   { id: 'chuyen-gia', name: 'Chuyên gia', uses_claude: true, description: 'Chỉ xét mã có điểm cơ bản từ 0,55 và không đang rơi; rồi Claude đọc cả hồ sơ: báo cáo tài chính, định giá, đà giá, tin tức, kỹ thuật. Cắt lỗ 10%; lãi từng đạt 12% thì bám đỉnh, rơi 8% là bán; lãi 25% chốt nửa; giữ tối đa 90 ngày.', holds: [] },
+  { id: 'gia-tri', name: 'Giá trị', uses_claude: false, description: 'Bot mẫu đang tạm dừng: chỉ mua mã định giá thấp so với ngành, giữ dài. Cắt lỗ 12%; lãi từng đạt 15% thì bám đỉnh, rơi 10% là bán; lãi 30% chốt nửa; giữ tối đa 120 ngày.', holds: [['VNM', 60, 54_800]] },
+  { id: 'moi-tao', name: 'Bot mới', uses_claude: false, description: 'Bot mẫu vừa tạo, mới ghi nhận một lần nên chưa có đường tài sản.', holds: [] },
 ] as const
+
+// Đường tài sản giả: 180 điểm cách nhau 2 phút, bắt đầu ở 0% và kết thúc đúng phần trăm lời lỗ hiện tại của bot.
+const SERIES_POINTS = 180
+function buildSeries(id: string, start: number, pnlPct: number) {
+  if (id === 'moi-tao') return [{ ts: epoch(1) + 0.4, equity: start, pct: 0 }]
+  const random = seeded(hash(`${id}-series`))
+  let wobble = 0
+  return Array.from({ length: SERIES_POINTS }, (_, index) => {
+    const progress = index / (SERIES_POINTS - 1)
+    wobble = wobble * 0.9 + (random() - 0.5) * 0.25
+    // Nhiễu tắt dần ở hai đầu để điểm đầu là 0 và điểm cuối khớp số hiện tại.
+    const pct = pnlPct * progress + wobble * Math.sin(Math.PI * progress)
+    return { ts: epoch((SERIES_POINTS - 1 - index) * 2) + 0.4, equity: start * (1 + pct / 100), pct }
+  })
+}
+
+function buildBenchmark() {
+  const random = seeded(hash('vnindex-series'))
+  let wobble = 0
+  return {
+    name: 'VN-Index',
+    series: Array.from({ length: SERIES_POINTS }, (_, index) => {
+      const progress = index / (SERIES_POINTS - 1)
+      wobble = wobble * 0.9 + (random() - 0.5) * 0.12
+      return { ts: epoch((SERIES_POINTS - 1 - index) * 2) + 0.4, pct: 0.59 * progress + wobble * Math.sin(Math.PI * progress) }
+    }),
+  }
+}
 
 function buildBots(): Bot[] {
   return BOT_INFO.map((info) => {
@@ -117,7 +150,7 @@ function buildBots(): Bot[] {
       id: info.id,
       name: info.name,
       description: info.description,
-      paused: false,
+      paused: info.id === 'gia-tri',
       uses_claude: info.uses_claude,
       start,
       cash,
@@ -130,8 +163,32 @@ function buildBots(): Bot[] {
       started_at: epoch(6 * 24 * 60),
       guard: GUARDS[info.id],
       positions,
+      series: buildSeries(info.id, start, ((equity - start) / start) * 100),
+      realized: info.id === 'bat-day' ? 85_000 : 0,
+      holdings_value: positions.reduce((sum, p) => sum + p.value_usd, 0),
     }
   })
+}
+
+// Tổng của mọi bot như máy chủ trả trong `totals`.
+function buildTotals(bots: Bot[]) {
+  const sum = (pick: (bot: Bot) => number) => bots.reduce((total, bot) => total + pick(bot), 0)
+  const start = sum((bot) => bot.start)
+  const equity = sum((bot) => bot.equity)
+  return {
+    bots: bots.length,
+    running: bots.filter((bot) => !bot.paused).length,
+    start,
+    equity,
+    cash: sum((bot) => bot.cash),
+    holdings_value: sum((bot) => bot.holdings_value ?? 0),
+    pnl: equity - start,
+    pnl_pct: ((equity - start) / start) * 100,
+    positions: sum((bot) => bot.positions.length),
+    closed: sum((bot) => bot.closed),
+    wins: sum((bot) => bot.wins),
+    losses: sum((bot) => bot.losses),
+  }
 }
 
 // Sổ thật giả: nạp 50 triệu, hai lệnh mua.
@@ -465,13 +522,17 @@ export const stockHandlers = [
     const down = outage()
     if (down) return ok(down)
     const held = new Map(buildPortfolio().holdings.map((holding) => [holding.symbol, holding.shares]))
+    const bots = buildBots()
+    // Máy chủ cũ: chưa có totals, benchmark, series, realized, holdings_value, universe.
+    const old = localStorage.getItem('troly.mock.stock') === 'old'
     return ok({
       status: 'ok',
       message: null,
       data: {
         index: { value: 1659.55, change_pct: 0.59 },
-        session: { label: 'đang khớp lệnh liên tục', live: true, last_scan_at: epoch(1) },
-        bots: buildBots(),
+        session: { label: 'đang khớp lệnh liên tục', live: true, last_scan_at: epoch(1), ...(old ? {} : { universe: board.length }) },
+        bots: old ? bots.map((bot) => ({ ...bot, series: undefined, realized: undefined, holdings_value: undefined })) : bots,
+        ...(old ? {} : { totals: buildTotals(bots), benchmark: buildBenchmark() }),
         board: board.map((row) => ({ ...row, held_shares: held.get(row.symbol) ?? 0 })),
         portfolio: buildPortfolio(),
         new_signals: signals.filter((item) => item.status === 'new').length,

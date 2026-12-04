@@ -1166,6 +1166,9 @@ def overview_card(session: Session, user: UserContext) -> dict:
             "index": raw.get("index"),
             "session": raw.get("session"),
             "bots": raw.get("bots") or [],
+            # Tổng hợp mọi bot (số bot, tổng tài sản, tiền mặt, lời lỗ) và đường VN-Index để so sánh: cho thẻ Tổng quan.
+            "totals": raw.get("totals"),
+            "benchmark": raw.get("benchmark"),
             "board": [{**row, "held_shares": held.get(row.get("symbol"), 0)} for row in board],
             "portfolio": portfolio,
             "new_signals": count_new_signals(session, user.user_id),

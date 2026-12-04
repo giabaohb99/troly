@@ -3,33 +3,16 @@ import { CandlestickSeries, ColorType, createChart, CrosshairMode, HistogramSeri
 import { openExternal } from '@/core/native/open-external'
 import { subscribeTheme } from '@/core/theme'
 import type { Candle } from '@/modules/stock/types/stock'
+import { tokenReader } from '@/modules/stock/utils/chart-colors'
 import { movingAverage, visibleRange, type ChartRangeKey } from '@/modules/stock/utils/moving-average'
 import { formatPrice, formatVolume } from '@/modules/stock/utils/stock-format'
 
 // Biểu đồ nến ngày kèm khối lượng và hai đường MA20, MA50 (tự tính từ giá đóng cửa). Tệp này kéo theo thư viện
 // lightweight-charts nên chỉ nạp chậm từ trang một mã, không vào gói chính.
 
-// Thư viện biểu đồ không đọc được màu oklch của token: vẽ một điểm ảnh lên canvas rồi đọc lại thành rgba.
-let pixel: CanvasRenderingContext2D | null | undefined
-function toRgba(color: string, alpha = 1): string {
-  if (pixel === undefined) {
-    const canvas = document.createElement('canvas')
-    canvas.width = 1
-    canvas.height = 1
-    pixel = canvas.getContext('2d', { willReadFrequently: true })
-  }
-  if (!pixel || !color) return `rgba(128, 128, 128, ${alpha})`
-  pixel.clearRect(0, 0, 1, 1)
-  pixel.fillStyle = color
-  pixel.fillRect(0, 0, 1, 1)
-  const [r, g, b, a] = pixel.getImageData(0, 0, 1, 1).data
-  return `rgba(${r}, ${g}, ${b}, ${Number(((a / 255) * alpha).toFixed(3))})`
-}
-
 // Màu lấy từ token của app nên biểu đồ theo giao diện sáng, tối.
 function readPalette() {
-  const style = getComputedStyle(document.documentElement)
-  const token = (name: string, alpha = 1) => toRgba(style.getPropertyValue(name).trim(), alpha)
+  const token = tokenReader()
   return {
     background: token('--card'),
     text: token('--muted-foreground'),

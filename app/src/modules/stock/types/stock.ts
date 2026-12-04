@@ -34,6 +34,13 @@ export interface BotPosition {
   sellable_at: TimeValue | null
 }
 
+// Một điểm trên đường tài sản của bot: pct là phần trăm so với vốn ban đầu của bot.
+export interface EquityPoint {
+  ts: TimeValue
+  equity?: number | null
+  pct: number | null
+}
+
 export interface Bot {
   id: string
   name: string
@@ -51,6 +58,32 @@ export interface Bot {
   started_at: TimeValue | null
   guard: Guard | null
   positions: BotPosition[]
+  // Máy chủ mới trả thêm: đường tài sản (tối đa 200 điểm), lãi lỗ đã chốt, giá trị cổ phiếu đang giữ.
+  series?: EquityPoint[] | null
+  realized?: number | null
+  holdings_value?: number | null
+}
+
+// Tổng của mọi bot giả lập (tiền giả lập, đồng); pnl_pct là phần trăm so với tổng vốn ban đầu.
+export interface BotTotals {
+  bots: number
+  running: number
+  start: number
+  equity: number
+  cash: number
+  holdings_value: number
+  pnl: number
+  pnl_pct: number
+  positions: number
+  closed: number
+  wins: number
+  losses: number
+}
+
+// Mốc so sánh: phần trăm thay đổi của VN-Index từ lúc bắt đầu theo dõi.
+export interface Benchmark {
+  name: string
+  series: { ts: TimeValue; pct: number | null }[]
 }
 
 export interface BoardRow {
@@ -211,13 +244,17 @@ export interface Portfolio {
 
 export interface Overview {
   index: { value: number | null; change_pct: number | null } | null
-  session: { label: string; live: boolean; last_scan_at: TimeValue | null } | null
+  // universe: số mã bot đang theo dõi (máy chủ cũ chưa có).
+  session: { label: string; live: boolean; last_scan_at: TimeValue | null; universe?: number | null } | null
   bots: Bot[]
   board: BoardRow[]
   portfolio: Portfolio | null
   new_signals: number
   // Số mốc canh giá đang chờ; máy chủ cũ chưa có thì coi là 0.
   active_alerts?: number | null
+  // Máy chủ cũ chưa có hai trường này: app tự tính tổng từ bots và bỏ đường VN-Index.
+  totals?: BotTotals | null
+  benchmark?: Benchmark | null
 }
 
 export interface Technical {

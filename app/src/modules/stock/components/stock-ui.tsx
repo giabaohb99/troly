@@ -14,7 +14,7 @@ export interface TabItem<T extends string> {
 
 export function TabBar<T extends string>({ tabs, value, onChange, label }: { tabs: TabItem<T>[]; value: T; onChange: (value: T) => void; label: string }) {
   return (
-    <div role="tablist" aria-label={label} className="flex gap-1 rounded-xl bg-secondary p-1">
+    <div role="tablist" aria-label={label} className="flex gap-1 overflow-x-auto rounded-xl bg-secondary p-1 [scrollbar-width:none]">
       {tabs.map((tab) => (
         <button
           key={tab.value}
@@ -23,7 +23,7 @@ export function TabBar<T extends string>({ tabs, value, onChange, label }: { tab
           aria-selected={value === tab.value}
           onClick={() => onChange(tab.value)}
           className={cn(
-            'flex min-h-10 flex-auto items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors',
+            'flex min-h-10 flex-auto items-center justify-center gap-1 rounded-lg px-1.5 text-[13px] font-medium whitespace-nowrap text-muted-foreground transition-colors sm:gap-1.5 sm:px-2 sm:text-sm',
             value === tab.value && 'bg-background text-foreground shadow-xs',
           )}
         >
