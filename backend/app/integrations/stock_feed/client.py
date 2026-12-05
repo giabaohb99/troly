@@ -24,6 +24,7 @@ USER_AGENT = "troly-tro-ly-ca-nhan/1.0"
 TIMEOUT = 5.0
 OVERVIEW_CACHE_SECONDS = 15
 SYMBOL_CACHE_SECONDS = 30
+CRYPTO_CACHE_SECONDS = 3  # màn Tiền ảo hỏi lại vài giây một lần để xem bot chạy trực tiếp
 TRADES_PAGE = 100
 
 _transport: httpx.BaseTransport | None = None
@@ -111,6 +112,12 @@ def fetch_overview() -> dict:
     """`{now, index, session, last_trade_id, bots[], board[]}`. Tiền là đồng (kể cả trường tên `_usd` của bot),
     thời gian là giây epoch. Nơi gọi không sửa dict trả về (dùng chung với đệm)."""
     return _cached("overview", OVERVIEW_CACHE_SECONDS, "/overview")
+
+
+def fetch_crypto_overview() -> dict:
+    """Bên tiền ảo của bot giả lập (đơn vị USD, chỉ để xem): `{now, running, btc_change_1h, heartbeat, market, bots[],
+    totals, live[] (việc các agent vừa làm, mới trước), trades[]}`. Bot bản cũ chưa có đường này thì báo dịch vụ hỏng."""
+    return _cached("crypto", CRYPTO_CACHE_SECONDS, "/crypto/overview")
 
 
 def fetch_symbol(symbol: str) -> dict:

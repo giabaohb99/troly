@@ -1178,6 +1178,12 @@ def overview_card(session: Session, user: UserContext) -> dict:
     return _card(build)
 
 
+def crypto_card() -> dict:
+    """Màn Tiền ảo: nguyên số liệu cổng trả về các bot tiền ảo giả lập (tổng hợp, lệnh đang giữ, lệnh gần đây, luồng
+    việc trực tiếp của các agent). Chỉ để xem: trợ lý không có sổ thật, tín hiệu hay mốc canh giá cho tiền ảo."""
+    return _card(client.fetch_crypto_overview)
+
+
 def my_holding(session: Session, user_id: int, symbol: str, price, name: str | None) -> dict | None:
     pos = replay(_ledger_rows(session, user_id)).positions.get(symbol)
     if pos is None or pos.shares <= 0:

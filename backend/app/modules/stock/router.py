@@ -70,6 +70,11 @@ def get_overview(
     return ok(service.overview_card(session, user))
 
 
+@router.get("/stock/crypto/overview")
+def get_crypto_overview(user: UserContext = Depends(get_current_user)) -> dict:
+    return ok(service.crypto_card())
+
+
 @router.get("/stock/symbols/{symbol}")
 def get_symbol(
     symbol: str, user: UserContext = Depends(get_current_user), session: Session = Depends(get_session)

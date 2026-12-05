@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 
 from app.ai.registry import get_tool, get_tool_definitions
 from app.core.config import get_settings
+from app.integrations.stock_feed import client as feed_client
 from app.modules.stock import service
 from app.modules.stock.models import StockSignal
 from app.modules.stock.tests.feed_fake import GUARD, KEY, NOW, feed_trade
@@ -331,3 +332,16 @@ def test_overview_counts_only_new_signals_after_sync(auth_client, db, user, feed
     feed["trades"].append(feed_trade(2, "theo-da"))
     service.sync_signals(db, user)
     assert _data(auth_client.get(f"{BASE}/overview"))["data"]["new_signals"] == 1
+
+
+def test_crypto_overview_passes_the_feed_through_and_survives_a_dead_feed(auth_client, feed):
+    card = _data(auth_client.get(f"{BASE}/crypto/overview"))
+    assert (card["status"], card["message"]) == ("ok", None)
+    data = card["data"]
+    assert data["currency"] == "USD" and data["running"] is True and data["totals"]["bots"] == 1
+    assert data["bots"][0]["positions"][0]["symbol"] == "QI" and data["live"][0]["agent"] == "Phân tích"
+
+    feed_client.clear_cache()
+    feed["status"] = 500
+    down = _data(auth_client.get(f"{BASE}/crypto/overview"))
+    assert down["status"] == "error" and down["data"] is None and "không trả lời" in down["message"]

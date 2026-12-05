@@ -147,6 +147,17 @@ def frozen_clock(monkeypatch):
     return NOW
 
 
+CRYPTO_OVERVIEW = {
+    "now": 1796400000.0, "running": True, "currency": "USD", "btc_change_1h": -0.67,
+    "heartbeat": {"scan_count": 16, "watching": 252},
+    "market": {"tracked": 5045, "finished": 4000, "dead_pct": 64.5},
+    "bots": [{"id": "song-moi", "name": "Sóng mới", "equity": 97.37, "pnl_pct": -2.63, "positions": [{"symbol": "QI"}]}],
+    "totals": {"bots": 1, "running": 1, "start": 100.0, "equity": 97.37, "cash": 89.5, "pnl": -2.63, "pnl_pct": -2.63},
+    "live": [{"ts": 1796399990.0, "bot": "Sóng mới", "agent": "Phân tích", "symbol": "QI", "message": "điểm 0.58", "kind": "pass"}],
+    "trades": [{"id": 1, "ts": 1796399000.0, "bot": "Sóng mới", "symbol": "QI", "side": "buy", "amount": 7.86, "pnl": None}],
+}
+
+
 @pytest.fixture
 def feed(monkeypatch):
     """Trạng thái cổng giả: đổi `status` để giả cổng hỏng, thêm vào `trades` để giả bot vừa đặt lệnh."""
@@ -159,6 +170,8 @@ def feed(monkeypatch):
         if state["status"] != 200:
             return httpx.Response(state["status"])
         path = request.url.path
+        if path.endswith("/crypto/overview"):
+            return httpx.Response(200, json=CRYPTO_OVERVIEW)
         if path.endswith("/overview"):
             board = [
                 {**row, "price": state["prices"].get(row["symbol"], row["price"])}
