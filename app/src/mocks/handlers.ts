@@ -2,6 +2,7 @@ import { delay, http, HttpResponse } from 'msw'
 import { calendarHandlers, calendarPending } from '@/mocks/calendar-handlers'
 import { mockDb } from '@/mocks/db'
 import { phase4Handlers } from '@/mocks/phase4-handlers'
+import { cryptoHandlers } from '@/mocks/crypto-handlers'
 import { stockHandlers } from '@/mocks/stock-handlers'
 import type { ChatAction, ChatMessage } from '@/modules/chat/types/chat'
 import type { InboxMessage } from '@/modules/inbox/types/inbox'
@@ -223,6 +224,7 @@ mockBlobs.set(9101, new Blob([Uint8Array.from(atob(ZALO_QR), (c) => c.charCodeAt
 export const handlers = [
   ...calendarHandlers,
   ...stockHandlers,
+  ...cryptoHandlers,
   // Zalo qua bridge (QĐ-52): đăng nhập QR giả (quét sau 4 giây, đồng ý sau 7 giây), danh bạ, lấy tin cũ, gửi tin.
   http.get(`${API}/zalo/status`, () => {
     if (zalo.state === 'waiting_scan' && Date.now() - zalo.loginAt > 4_000) zalo.state = 'scanned'

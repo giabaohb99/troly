@@ -64,6 +64,9 @@ export function screenToRoute(screen: string, params: Record<string, string | nu
       const symbol = String(p.symbol ?? '').trim().toUpperCase()
       return /^[A-Z0-9]{1,10}$/.test(symbol) ? `/chung-khoan/${symbol}` : '/chung-khoan'
     }
+    // Tiền ảo: màn xem các bot tiền ảo giả lập chạy trực tiếp.
+    case 'crypto':
+      return '/tien-ao'
     default:
       return screen.startsWith('settings_') ? '/cai-dat' : '/'
   }

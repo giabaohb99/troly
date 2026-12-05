@@ -2,6 +2,7 @@ import { RefreshCw } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { BoardTab } from '@/modules/stock/components/board-tab'
 import { BotsTab } from '@/modules/stock/components/bots-tab'
+import { MarketSwitch } from '@/modules/stock/components/market-switch'
 import { OverviewTab } from '@/modules/stock/components/overview-tab'
 import { PortfolioTab } from '@/modules/stock/components/portfolio-tab'
 import { SignalsTab } from '@/modules/stock/components/signals-tab'
@@ -79,6 +80,7 @@ export function StockPage() {
   return (
     <div className="flex flex-col gap-4 pb-8">
       <PageHeader title="Chứng khoán" subtitle="Bot giả lập và sổ danh mục thật" />
+      <MarketSwitch active="stock" />
       <OfflineBanner />
       {overview.isPending && <div className="h-14 animate-pulse rounded-2xl bg-secondary" aria-busy="true" aria-label="Đang tải" />}
       {data && <MarketStrip data={data} refreshing={overview.isFetching && !overview.isPending} />}

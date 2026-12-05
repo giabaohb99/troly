@@ -25,6 +25,7 @@ describe('screenToRoute', () => {
     ['stock_symbol', { symbol: 'fpt' }, '/chung-khoan/FPT'],
     ['stock_symbol', { symbol: 'FPT/../x' }, '/chung-khoan'],
     ['stock_symbol', null, '/chung-khoan'],
+    ['crypto', null, '/tien-ao'],
     ['man_la', null, '/'],
   ])('%s', (screen, params, route) => {
     expect(screenToRoute(screen, params)).toBe(route)

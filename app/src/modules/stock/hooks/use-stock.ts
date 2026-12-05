@@ -7,6 +7,7 @@ import {
   deleteCash,
   deleteTrade,
   followSignal,
+  getCryptoOverview,
   getOverview,
   getPortfolio,
   getSymbol,
@@ -115,4 +116,10 @@ export function useCreateAlert() {
 export function useDeleteAlert() {
   const invalidate = useInvalidateStock()
   return useMutation({ mutationFn: (id: number) => deleteAlert(id), onSettled: () => invalidate() })
+}
+
+// Màn Tiền ảo xem trực tiếp: hỏi lại mỗi 5 giây khi màn đang mở và tab đang hiện (ẩn tab hoặc rời màn thì dừng).
+// Tải lại không xóa dữ liệu đang hiện nên màn không nháy; lỗi một lượt thì không thử lại ngay, chờ lượt 5 giây sau.
+export function useCryptoOverview() {
+  return useQuery({ queryKey: queryKeys.stock.crypto, queryFn: getCryptoOverview, refetchInterval: 5_000, refetchIntervalInBackground: false, retry: false })
 }

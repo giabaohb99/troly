@@ -51,6 +51,7 @@ Thanh dưới 5 ô (ĐX-31-01): **Trợ lý** (`MessageCircle`), **Hộp tin** (
 | `/lich-trinh`, `/lich-trinh/:id?ngay=` | Lịch trình |
 | `/bao-cao?ky=` | Báo cáo |
 | `/chung-khoan?the=tong-quan\|tin-hieu\|bang-gia\|danh-muc\|bot` (bỏ `the` là thẻ Tổng quan), `/chung-khoan/:symbol` | Chứng khoán, một mã (QĐ-70); cờ `stock` tắt thì về `/` |
+| `/tien-ao` | Tiền ảo: xem các bot tiền ảo giả lập chạy trực tiếp (chỉ xem); cờ `stock` tắt thì về `/` |
 | `/cai-dat`, `/cai-dat/<mục>` | Cài đặt |
 | `/dang-nhap`, `/thiet-lap` | Đăng nhập, Thiết lập máy |
 
@@ -343,6 +344,10 @@ Thẻ **Tập luyện** (QĐ-54) cuối màn Báo cáo, tải riêng `GET /repor
 Trợ lý chỉ hiện số liệu và ghi sổ, không đặt lệnh. Mọi chỗ nói về bot đều ghi rõ *giả lập*; chữ trên màn chỉ thuật lại, không khuyên mua bán. Màn rộng cho cột giữa rộng hơn (`lg:max-w-6xl`) để chia hai, ba cột.
 
 **Màn chính** `/chung-khoan` (`GET /stock/overview`, làm mới 30 giây khi màn đang mở): dải đầu trang có VN-Index, mức tăng giảm, trạng thái phiên, giờ quét gần nhất; năm thẻ (Tổng quan, Tín hiệu, Bảng giá, Danh mục, Bot), thẻ đang xem nằm ở tham số `the`.
+
+Đầu màn Chứng khoán và màn Tiền ảo có cặp nút *Chứng khoán | Tiền ảo* để chuyển qua lại; tấm Thêm có mục **Tiền ảo** ngay dưới Chứng khoán; `screen` mới `crypto` ra `/tien-ao`.
+
+**Màn Tiền ảo** `/tien-ao` (`GET /stock/crypto/overview`, hỏi lại 5 giây một lần khi màn đang hiện, tải lại không nháy màn): dải trạng thái (chấm xanh *Đang chạy trực tiếp*; *Bên tiền ảo đang tắt*; *Mất kết nối* kèm giờ cập nhật cuối khi quá 15 giây không tải được) cùng BTC 1 giờ, số coin đang xét, số lần dò, tỉ lệ coin chết; hàng số của bot giả lập theo USD; biểu đồ biến thiên tài sản; bảng bot (thêm kỳ vọng mỗi lệnh, số lệnh mất trắng, số lần hỏi Claude), bấm mở coin đang giữ và mốc bán; danh sách *Trực tiếp* việc các agent vừa làm, có bộ lọc và dòng mới sáng lên; *Lệnh gần đây*; chú thích: bot giả lập, chỉ để xem, trợ lý không mua bán tiền ảo và không có sổ thật cho tiền ảo.
 
 - **Tổng quan** (mặc định, từ bản 1.2.1): hai nhãn bấm được (số tín hiệu mới, số mốc đang canh); hàng số của các bot giả lập, ghi rõ là tiền giả lập (tổng tài sản kèm vốn, lời lỗ tiền và %, tiền mặt, cổ phiếu đang giữ, số bot đang chạy trên tổng, lệnh đang giữ, thắng thua); biểu đồ *Biến thiên tài sản (%)* mỗi bot một đường và VN-Index nét đứt, chú giải bấm để ẩn hiện (`lightweight-charts`, nạp chậm); bảng *Các bot* xếp theo lời lỗ, bấm một dòng mở các mã bot đó giữ; bảng *Mọi mã các bot đang giữ* có dòng tổng; khối *Danh mục thật của tôi* dẫn sang thẻ Danh mục. Máy chủ chưa trả `totals`, `benchmark` thì app tự cộng từ `bots` và bỏ đường VN-Index.
 - **Tín hiệu** (số tín hiệu mới ở nhãn thẻ): lọc *Mới*, *Đã làm theo*, *Đã bỏ qua*, *Hết hạn*, *Tất cả*. Mỗi thẻ tín hiệu: nhãn MUA hoặc BÁN, mã (chạm mở màn mã), tên bot giả lập, số cổ phiếu, giá, giá trị, lãi lỗ của bot với lệnh bán, lý do của bot, các mốc bán của bot với lệnh mua, câu nhắc giả lập. Ba nút: *Đã làm theo* mở hộp ghi lệnh (mã và chiều theo tín hiệu, số và giá điền sẵn, người dùng sửa thành số khớp thật; `POST /stock/signals/{id}/follow`; tín hiệu mua có mốc bán của bot thì hộp có thêm ô đánh dấu *Đặt mốc canh giá theo mốc bán của bot*, mặc định bật, hiện ba mốc Dừng lỗ, Chốt lời, Bám đỉnh tính trên giá khớp đang nhập kèm câu nhắc bắt buộc, gửi `create_alerts`), *Bỏ qua* (`.../skip`), *Hỏi thêm* mở Chat với câu hỏi điền sẵn ở ô nhập (`/?hoi=`), người dùng tự bấm gửi. Tín hiệu đã quyết chỉ còn dòng trạng thái và *Hỏi thêm*; máy chủ trả 409 thì báo toast và tải lại danh sách.

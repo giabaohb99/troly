@@ -1,12 +1,15 @@
-import type { Benchmark, Bot, BotTotals, EquityPoint, Overview, Portfolio, TimeValue } from '@/modules/stock/types/stock'
+import type { Benchmark, Bot, BotTotals, EquityPoint, Portfolio, TimeValue } from '@/modules/stock/types/stock'
 
 // Phần logic thuần của thẻ Tổng quan: tổng của mọi bot giả lập, sắp bot, gộp lệnh đang giữ, đường biến thiên tài sản.
 
 const num = (value: number | null | undefined): number => (typeof value === 'number' && Number.isFinite(value) ? value : 0)
 const isNum = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 
+// Phần của một bot đủ để tính tổng; bot chứng khoán và bot tiền ảo đều có.
+export type TotalsBot = Pick<Bot, 'paused' | 'start' | 'cash' | 'equity' | 'closed' | 'wins' | 'losses' | 'holdings_value'> & { positions?: { value_usd?: number | null }[] | null }
+
 // Giá trị cổ phiếu một bot đang giữ: máy chủ mới trả sẵn; máy chủ cũ thì cộng từ các lệnh, thiếu nữa thì tài sản trừ tiền mặt.
-export function botHoldingsValue(bot: Bot): number {
+export function botHoldingsValue(bot: TotalsBot): number {
   if (isNum(bot.holdings_value)) return bot.holdings_value
   const positions = bot.positions ?? []
   if (positions.length && positions.every((position) => isNum(position.value_usd))) return positions.reduce((sum, position) => sum + num(position.value_usd), 0)
@@ -14,7 +17,7 @@ export function botHoldingsValue(bot: Bot): number {
 }
 
 // Tổng dự phòng khi máy chủ cũ chưa trả `totals`: cộng từ danh sách bot. Phần trăm lời lỗ tính trên tổng vốn ban đầu.
-export function computeTotals(bots: Bot[]): BotTotals {
+export function computeTotals(bots: TotalsBot[]): BotTotals {
   const start = bots.reduce((sum, bot) => sum + num(bot.start), 0)
   const equity = bots.reduce((sum, bot) => sum + num(bot.equity), 0)
   return {
@@ -34,13 +37,13 @@ export function computeTotals(bots: Bot[]): BotTotals {
 }
 
 // Dùng `totals` của máy chủ nếu có, thiếu thì tự tính.
-export function resolveTotals(overview: Pick<Overview, 'bots' | 'totals'>): BotTotals {
+export function resolveTotals(overview: { bots?: TotalsBot[] | null; totals?: BotTotals | null }): BotTotals {
   const totals = overview.totals
   return totals && isNum(totals.equity) && isNum(totals.start) ? totals : computeTotals(overview.bots ?? [])
 }
 
 // Bảng Các bot: phần trăm lời lỗ giảm dần; thiếu số thì xuống cuối; bằng nhau thì theo tên.
-export function sortBotsByPnl(bots: Bot[]): Bot[] {
+export function sortBotsByPnl<T extends { name: string; pnl_pct: number }>(bots: T[]): T[] {
   return [...bots].sort((a, b) => {
     const x = isNum(a.pnl_pct) ? a.pnl_pct : Number.NEGATIVE_INFINITY
     const y = isNum(b.pnl_pct) ? b.pnl_pct : Number.NEGATIVE_INFINITY
@@ -132,7 +135,7 @@ export interface ChartLine {
 }
 
 // Các đường của biểu đồ Biến thiên tài sản: mỗi bot một đường theo series[].pct, thêm VN-Index nếu máy chủ có trả.
-export function buildChartLines(bots: Bot[], benchmark: Benchmark | null | undefined, offsetSec = 0): ChartLine[] {
+export function buildChartLines(bots: Pick<Bot, 'id' | 'name' | 'pnl_pct' | 'series'>[], benchmark: Benchmark | null | undefined, offsetSec = 0): ChartLine[] {
   const lines: ChartLine[] = bots.map((bot) => {
     const points = seriesToPoints(bot.series, offsetSec)
     return { id: bot.id, name: bot.name, pct: isNum(bot.pnl_pct) ? bot.pnl_pct : (points.at(-1)?.value ?? null), points: points.length >= 2 ? points : [], benchmark: false }

@@ -165,3 +165,21 @@
   max-width: 100%;
   height: auto;
 }
+
+/* Màn Tiền ảo: dòng trực tiếp vừa xuất hiện sáng lên rồi tắt dần (phủ màu bằng bóng trong để không đè màu nền của dòng). */
+@keyframes row-flash {
+  from {
+    box-shadow: inset 0 0 0 100vmax color-mix(in oklab, var(--primary) 30%, transparent);
+  }
+  to {
+    box-shadow: inset 0 0 0 100vmax transparent;
+  }
+}
+.row-flash {
+  animation: row-flash 2.4s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .row-flash {
+    animation: none;
+  }
+}

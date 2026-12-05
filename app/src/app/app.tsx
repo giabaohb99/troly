@@ -45,6 +45,7 @@ const LibraryPage = lazyPage(() => import('@/modules/book/pages/library-page').t
 const ReaderPage = lazyPage(() => import('@/modules/book/pages/reader-page').then((m) => m.ReaderPage))
 const GymPage = lazyPage(() => import('@/modules/gym/pages/gym-page').then((m) => m.GymPage))
 const StockPage = lazyPage(() => import('@/modules/stock/pages/stock-page').then((m) => m.StockPage))
+const CryptoPage = lazyPage(() => import('@/modules/stock/pages/crypto-page').then((m) => m.CryptoPage))
 const StockSymbolPage = lazyPage(() => import('@/modules/stock/pages/stock-symbol-page').then((m) => m.StockSymbolPage))
 
 // 401, hoặc tài khoản bị khóa, hoặc phải đổi mật khẩu tạm (QĐ-62): hỏi lại phiên để RequireAuth xử lý.
@@ -149,6 +150,8 @@ export function App() {
                 {/* Chứng khoán: chỉ tài khoản chủ, khi máy chủ bật cờ stock. */}
                 <Route path="chung-khoan" element={<FeatureGate flag="stock" fallback="/"><StockPage /></FeatureGate>} />
                 <Route path="chung-khoan/:symbol" element={<FeatureGate flag="stock" fallback="/"><StockSymbolPage /></FeatureGate>} />
+                {/* Tiền ảo: bot tiền ảo giả lập của cùng dịch vụ bot, cùng cờ stock. */}
+                <Route path="tien-ao" element={<FeatureGate flag="stock" fallback="/"><CryptoPage /></FeatureGate>} />
               </Route>
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />

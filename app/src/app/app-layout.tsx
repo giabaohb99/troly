@@ -1,5 +1,5 @@
 import { Suspense, useState } from 'react'
-import { BookOpen, CalendarDays, CandlestickChart, ChartColumn, Dumbbell, Inbox, LayoutGrid, Loader2, MessageCircle, Route, Settings, Wallet, type LucideIcon } from 'lucide-react'
+import { BookOpen, CalendarDays, CandlestickChart, ChartColumn, Coins, Dumbbell, Inbox, LayoutGrid, Loader2, MessageCircle, Route, Settings, Wallet, type LucideIcon } from 'lucide-react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { ErrorBoundary } from '@/app/error-boundary'
 import { useDeviceStartup } from '@/app/use-device-startup'
@@ -22,6 +22,7 @@ const MORE_ITEMS: { to: string; label: string; icon: LucideIcon; flag?: keyof Fe
   { to: '/sach', label: 'Kho sách', icon: BookOpen },
   { to: '/bao-cao', label: 'Báo cáo', icon: ChartColumn },
   { to: '/chung-khoan', label: 'Chứng khoán', icon: CandlestickChart, flag: 'stock' },
+  { to: '/tien-ao', label: 'Tiền ảo', icon: Coins, flag: 'stock' },
   { to: '/tap-gym', label: 'Tập gym', icon: Dumbbell },
   { to: '/cai-dat', label: 'Cài đặt', icon: Settings },
 ]
@@ -48,7 +49,7 @@ export function AppLayout() {
   // Khung nhúng app gym chiếm hết chỗ, tự cuộn bên trong.
   const isFrame = pathname === '/tap-gym'
   // Màn Chứng khoán nhiều bảng số: màn rộng cho cột giữa rộng hơn để chia hai, ba cột.
-  const isWide = pathname.startsWith('/chung-khoan')
+  const isWide = pathname.startsWith('/chung-khoan') || pathname === '/tien-ao'
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden lg:flex-row">

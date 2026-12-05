@@ -81,6 +81,8 @@ export const queryKeys = {
     trades: ['stock', 'trades'] as const,
     cash: ['stock', 'cash'] as const,
     alerts: (status: string, symbol: string) => ['stock', 'alerts', status, symbol] as const,
+    // Màn Tiền ảo: bot tiền ảo giả lập, tải lại mỗi 5 giây.
+    crypto: ['stock', 'crypto'] as const,
   },
   inbox: {
     all: ['inbox'] as const,

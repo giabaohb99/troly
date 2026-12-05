@@ -1,4 +1,5 @@
 import { apiDelete, apiGet, apiPost, toQuery } from '@/core/api/http-client'
+import type { CryptoCard } from '@/modules/stock/types/crypto'
 import type { Alert, AlertInput, AlertStatus, Cash, CashInput, FollowInput, Overview, Portfolio, Signal, SignalFilter, StockCard, SymbolDetail, Trade, TradeInput } from '@/modules/stock/types/stock'
 
 // API Chứng khoán của máy chủ Trợ lý (/api/v1/stock). Chỉ đọc số liệu và ghi sổ danh mục thật; không đặt lệnh.
@@ -22,3 +23,6 @@ export const deleteCash = (id: number) => apiDelete<{ deleted: number }>(`/stock
 export const listAlerts = (status: AlertStatus | 'all', symbol?: string) => apiGet<{ items: Alert[] }>(`/stock/alerts${toQuery({ status, symbol })}`)
 export const createAlert = (input: AlertInput) => apiPost<Alert>('/stock/alerts', input)
 export const deleteAlert = (id: number) => apiDelete<{ deleted: number }>(`/stock/alerts/${id}`)
+
+// Tiền ảo: các bot tiền ảo giả lập của cùng dịch vụ bot, chỉ để xem.
+export const getCryptoOverview = () => apiGet<CryptoCard>('/stock/crypto/overview')
