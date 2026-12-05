@@ -354,6 +354,73 @@ def run_overview(ctx: ToolContext, data: EmptyInput) -> ToolOutput:
     return ToolOutput(result=result, actions=[act.open_screen(*OPEN_MAIN)])
 
 
+MAX_CRYPTO_TRADES = 8
+CRYPTO_NOTE = (
+    "Đây là các bot tiền ảo giả lập (tiền giả lập tính bằng USD, giá thật), chỉ để xem. Trợ lý không mua bán tiền "
+    "ảo, không có sổ thật, tín hiệu hay mốc canh giá cho tiền ảo."
+)
+
+
+def _crypto_bot_brief(bot: dict) -> dict:
+    return _compact(
+        {
+            "ten": f"{bot.get('name')} (giả lập)",
+            "tam_dung": bool(bot.get("paused")),
+            "von_usd": _num(bot.get("start")),
+            "tai_san_usd": _num(bot.get("equity")),
+            "lai_lo_usd": _num(bot.get("pnl")),
+            "lai_lo_pct": _num(bot.get("pnl_pct")),
+            "tien_mat_usd": _num(bot.get("cash")),
+            "lenh_da_dong": bot.get("closed"),
+            "thang": bot.get("wins"),
+            "thua": bot.get("losses"),
+            "mat_trang": bot.get("rugs"),
+            "hoi_claude_hom_nay": bot.get("claude_calls_today") if bot.get("uses_claude") else None,
+            "dang_giu": [p.get("symbol") for p in (bot.get("positions") or [])[:MAX_BOT_POSITIONS]],
+        }
+    )
+
+
+def run_crypto_overview(ctx: ToolContext, data: EmptyInput) -> ToolOutput:
+    raw = client.fetch_crypto_overview()  # lỗi có code: STOCK_FEED_NOT_CONNECTED, STOCK_FEED_UNAVAILABLE
+    totals = raw.get("totals") or {}
+    result = {
+        "dang_chay": bool(raw.get("running")),
+        "btc_1_gio_pct": _num(raw.get("btc_change_1h")),
+        "tong": _compact(
+            {
+                "so_bot": totals.get("bots"),
+                "von_usd": _num(totals.get("start")),
+                "tai_san_usd": _num(totals.get("equity")),
+                "lai_lo_usd": _num(totals.get("pnl")),
+                "lai_lo_pct": _num(totals.get("pnl_pct")),
+                "tien_mat_usd": _num(totals.get("cash")),
+                "lenh_dang_giu": totals.get("positions"),
+                "lenh_da_dong": totals.get("closed"),
+                "thang": totals.get("wins"),
+                "thua": totals.get("losses"),
+            }
+        ),
+        "bot_gia_lap": [_crypto_bot_brief(b) for b in raw.get("bots") or []],
+        "lenh_gan_day": [
+            _compact(
+                {
+                    "luc": _epoch(t.get("ts"), ctx.user.timezone),
+                    "bot": t.get("bot"),
+                    "coin": t.get("symbol"),
+                    "chieu": "mua" if t.get("side") == "buy" else "ban",
+                    "so_tien_usd": _num(t.get("amount")),
+                    "lai_lo_usd": _num(t.get("pnl")),
+                    "ly_do": t.get("reason"),
+                }
+            )
+            for t in (raw.get("trades") or [])[:MAX_CRYPTO_TRADES]
+        ],
+        "ghi_chu": CRYPTO_NOTE,
+    }
+    return ToolOutput(result=result, actions=[act.open_screen("Mở Tiền ảo", "crypto")])
+
+
 def _technical(t: dict | None) -> dict | None:
     if not t:
         return None
@@ -775,6 +842,18 @@ TOOLS = [
         ),
         input_model=CancelAlertInput,
         run=run_cancel_alert,
+        phase=4,
+    ),
+    ToolSpec(
+        name="get_crypto_overview",
+        label="Đang xem bot tiền ảo",
+        description=(
+            "Tình hình các bot tiền ảo giả lập (tính bằng USD): có đang chạy không, tổng tài sản và lãi lỗ, từng bot "
+            "(tài sản, lãi lỗ, thắng thua, coin đang giữ) và các lệnh gần đây kèm lý do. Trợ lý không mua bán tiền "
+            "ảo và không có sổ thật cho tiền ảo. " + NEUTRAL_RULE
+        ),
+        input_model=EmptyInput,
+        run=run_crypto_overview,
         phase=4,
     ),
 ]

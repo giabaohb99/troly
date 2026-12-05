@@ -262,6 +262,7 @@ def test_tool_specs_follow_repo_rules():
         "set_stock_alert",
         "list_stock_alerts",
         "cancel_stock_alert",
+        "get_crypto_overview",
     ]
     for spec in tools.TOOLS:
         assert spec.input_model.model_config.get("extra") == "forbid", spec.name
@@ -279,3 +280,15 @@ def test_tool_specs_follow_repo_rules():
             assert "người dùng tự quyết" in lowered and "mọi con số lấy từ công cụ" in lowered, spec.name
     for name in ("decide_stock_signal", "record_stock_trade", "record_stock_cash"):
         assert "không đặt lệnh" in SPECS[name].description or "không chuyển tiền" in SPECS[name].description
+
+
+def test_crypto_overview_for_chat(db, user, feed):
+    out = _run(db, user, "get_crypto_overview")
+    r = out.result
+    assert r["dang_chay"] is True and r["btc_1_gio_pct"] == -0.67
+    assert r["tong"]["so_bot"] == 1 and r["tong"]["tai_san_usd"] == 97.37 and r["tong"]["lai_lo_pct"] == -2.63
+    [bot] = r["bot_gia_lap"]
+    assert bot["ten"] == "Sóng mới (giả lập)" and bot["dang_giu"] == ["QI"] and bot["lai_lo_pct"] == -2.63
+    [trade] = r["lenh_gan_day"]
+    assert (trade["bot"], trade["coin"], trade["chieu"], trade["so_tien_usd"]) == ("Sóng mới", "QI", "mua", 7.86)
+    assert "không mua bán tiền ảo" in r["ghi_chu"] and out.actions[0]["screen"] == "crypto"
