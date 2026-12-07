@@ -341,7 +341,7 @@ Thẻ **Tập luyện** (QĐ-54) cuối màn Báo cáo, tải riêng `GET /repor
 
 #### Chứng khoán (QĐ-70, QĐ-72, cờ `stock`, chỉ tài khoản chủ)
 
-Trợ lý chỉ hiện số liệu và ghi sổ, không đặt lệnh. Mọi chỗ nói về bot đều ghi rõ *giả lập*; chữ trên màn chỉ thuật lại, không khuyên mua bán. Màn rộng cho cột giữa rộng hơn (`lg:max-w-6xl`) để chia hai, ba cột.
+Trợ lý chỉ hiện số liệu và ghi sổ, không đặt lệnh. Chữ trên màn gọi là *bot*, không gắn nhãn giả lập (QĐ-73); chữ trên màn chỉ thuật lại, không khuyên mua bán. Màn rộng cho cột giữa rộng hơn (`lg:max-w-6xl`) để chia hai, ba cột.
 
 **Màn chính** `/chung-khoan` (`GET /stock/overview`, làm mới 30 giây khi màn đang mở): dải đầu trang có VN-Index, mức tăng giảm, trạng thái phiên, giờ quét gần nhất; năm thẻ (Tổng quan, Tín hiệu, Bảng giá, Danh mục, Bot), thẻ đang xem nằm ở tham số `the`.
 
@@ -364,7 +364,7 @@ Hộp *Ghi lệnh*: chiều mua bán, mã, số cổ phiếu, giá khớp, phí 
 
 Hộp **Mốc canh giá** của một mã (QĐ-72; `GET`, `POST`, `DELETE /stock/alerts`): đầu hộp ghi giá hiện tại và giá vốn nếu đang giữ; ba phần Dừng lỗ, Chốt lời, Bám đỉnh, mỗi phần có mốc đang có kèm nút *Hủy mốc*, ô nhập giá (gõ `46.8` hoặc `46800` như hộp Ghi lệnh; bám đỉnh là giá bắt đầu bám và phần trăm rơi từ 1 tới 50), dòng phần trăm so với giá hiện tại và so với giá vốn hiện ngay khi gõ, nút lưu riêng từng mốc. Lưu mốc cùng loại là thay mốc cũ. Mốc nằm ở phía giá đã qua thì có câu báo trước rằng trợ lý sẽ báo (với bám đỉnh là bắt đầu bám) ngay ở lần kiểm kế tiếp, không chặn. **Câu nhắc bắt buộc** ở hộp này và mọi chỗ hiện mốc (thẻ Danh mục, màn mã, hộp Đã làm theo): *Trợ lý chỉ báo khi giá chạm mốc, không tự bán. Muốn tự động bán thì đặt lệnh điều kiện trên app công ty chứng khoán với cùng mức giá.*
 
-**Tin báo trong Chat**: tín hiệu của các bot được chọn hiện thành tin của trợ lý trong phiên *Chứng khoán*, nhãn nguồn *Bot chứng khoán giả lập*, kèm ba nút `choices` (*Đã làm theo*, *Bỏ qua*, *Hỏi thêm về* kèm mã) và nút mở màn mã; máy báo bằng thông báo `chat_done` sẵn có. Mốc canh giá chạm cũng báo vào phiên này (nhãn nguồn *Mốc canh giá chứng khoán*), kèm nút *Đã bán*, *Giữ tiếp* (khi đang giữ mã), *Hỏi thêm về* kèm mã và nút mở màn mã.
+**Tin báo trong Chat**: tín hiệu của các bot được chọn hiện thành tin của trợ lý trong phiên *Chứng khoán*, nhãn nguồn *Bot chứng khoán*, kèm ba nút `choices` (*Đã làm theo*, *Bỏ qua*, *Hỏi thêm về* kèm mã) và nút mở màn mã; máy báo bằng thông báo `chat_done` sẵn có. Mốc canh giá chạm cũng báo vào phiên này (nhãn nguồn *Mốc canh giá chứng khoán*), kèm nút *Đã bán*, *Giữ tiếp* (khi đang giữ mã), *Hỏi thêm về* kèm mã và nút mở màn mã.
 
 #### Cài đặt
 

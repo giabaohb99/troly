@@ -71,7 +71,7 @@ function BotPositions({ bot }: { bot: Bot }) {
 function HeldSymbols({ bots }: { bots: Bot[] }) {
   const merged = useMemo(() => mergePositions(bots), [bots])
   return (
-    <Panel title={`Mọi mã các bot đang giữ (${merged.rows.length})`} note="Vị thế giả lập, gộp theo mã.">
+    <Panel title={`Mọi mã các bot đang giữ (${merged.rows.length})`} note="Gộp theo mã.">
       {merged.rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">Chưa bot nào giữ mã nào.</p>
       ) : (
@@ -154,8 +154,8 @@ export function OverviewTab({ data, onOpen }: { data: Overview; onOpen: (tab: Ov
     <div className="flex flex-col gap-3">
       <QuickLinks signals={data.new_signals ?? 0} alerts={data.active_alerts ?? 0} onOpen={onOpen} />
       <TotalsPanel
-        title="Bot giả lập (tiền giả lập)"
-        note={`Giá thật, không phải tài khoản thật${universe ? `. Đang theo dõi ${universe} mã.` : '.'}`}
+        title="Tổng các bot"
+        note={universe ? `Đang theo dõi ${universe} mã.` : undefined}
         totals={resolveTotals(data)}
         money={DONG}
         holdingsLabel="Cổ phiếu đang giữ"

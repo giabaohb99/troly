@@ -98,7 +98,7 @@ export function LiveFeed({ live, botNames }: { live: LiveItem[] | null | undefin
 export function RecentTrades({ trades }: { trades: CryptoTrade[] | null | undefined }) {
   const list = trades ?? []
   return (
-    <Panel title={`Lệnh gần đây (${list.length})`} note="Lệnh giả lập của các bot, mới nhất trên cùng.">
+    <Panel title={`Lệnh gần đây (${list.length})`} note="Lệnh của các bot, mới nhất trên cùng.">
       {list.length === 0 ? (
         <p className="text-sm text-muted-foreground">Chưa có lệnh nào.</p>
       ) : (

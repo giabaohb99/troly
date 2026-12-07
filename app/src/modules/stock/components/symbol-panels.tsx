@@ -207,7 +207,7 @@ export function BotsPanel({ detail }: { detail: SymbolDetail }) {
             </ul>
           )}
         </Panel>
-        <Panel title={`Bot đang giữ (${holders.length})`} note="Vị thế giả lập, tiền giả lập.">
+        <Panel title={`Bot đang giữ (${holders.length})`} note="Vị thế của từng bot.">
           {holders.length === 0 ? (
             <p className="text-sm text-muted-foreground">Chưa có bot nào giữ mã này.</p>
           ) : (
@@ -228,7 +228,7 @@ export function BotsPanel({ detail }: { detail: SymbolDetail }) {
           )}
         </Panel>
       </div>
-      <Panel title="Các lần Claude nhận định" note="Claude trong bot giả lập đọc số liệu rồi quyết cho bot, không phải lời khuyên cho người dùng.">
+      <Panel title="Các lần Claude nhận định" note="Claude trong bot đọc số liệu rồi quyết cho bot, không phải lời khuyên cho người dùng.">
         {verdicts.length === 0 ? (
           <p className="text-sm text-muted-foreground">Claude chưa nhận định mã này.</p>
         ) : (

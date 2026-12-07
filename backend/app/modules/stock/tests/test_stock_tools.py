@@ -205,9 +205,9 @@ def test_symbol_profile_is_compact(db, user, feed, frozen_clock):
             "sac_thai": "tích cực",
         }
     ]
-    assert r["nhan_dinh_cua_bot_claude"][0]["bot_quyet_dinh"] == "mua giả lập"
+    assert r["nhan_dinh_cua_bot_claude"][0]["bot_quyet_dinh"] == "mua"
     assert r["moi_bot_nghi_gi"] == [
-        {"bot": "Chuyên gia (giả lập)", "trang_thai": "đang giữ", "ly_do": ["điểm cơ bản 0.51"]}
+        {"bot": "Chuyên gia", "trang_thai": "đang giữ", "ly_do": ["điểm cơ bản 0.51"]}
     ]
     assert r["bot_dang_giu"][0]["so_cp"] == 19 and r["bot_dang_giu"][0]["ban_duoc_tu"] == "10:00 06/12/2026"
     assert r["so_that_dang_giu"]["so_cp"] == 10 and r["so_that_dang_giu"]["gia_von_bq_vnd"] == 157236
@@ -235,8 +235,8 @@ def test_overview_and_signal_list_for_chat(db, user, feed, frozen_clock):
     r = _run(db, user, "get_stock_overview").result
     assert r["vnindex"] == {"gia_tri": 1659.55, "thay_doi_pct": 0.59}
     assert r["phien"] == {"trang_thai": "đang giao dịch", "dang_giao_dich": True}
-    [bot] = r["bot_gia_lap"]
-    assert (bot["ten"], bot["tai_san_vnd"], bot["lai_lo_vnd"]) == ("Chuyên gia (giả lập)", 10064521, 64521)
+    [bot] = r["bot"]
+    assert (bot["ten"], bot["tai_san_vnd"], bot["lai_lo_vnd"]) == ("Chuyên gia", 10064521, 64521)
     assert bot["dang_giu"] == [
         {"ma": "FRT", "so_cp": 19, "gia_von_vnd": 157216, "gia_vnd": 160900, "lai_lo_pct": 2.34}
     ]
@@ -276,7 +276,7 @@ def test_tool_specs_follow_repo_rules():
             assert "lệnh điều kiện trên app công ty chứng khoán" in lowered, spec.name
         elif spec.name != "record_stock_cash":
             # Mô tả dặn model thuật lại, không khuyên; mọi con số lấy từ công cụ.
-            assert "không khuyên mua bán" in lowered and "giả lập" in lowered, spec.name
+            assert "không khuyên mua bán" in lowered and "không gắn chữ giả lập vào tên bot" in lowered, spec.name
             assert "người dùng tự quyết" in lowered and "mọi con số lấy từ công cụ" in lowered, spec.name
     for name in ("decide_stock_signal", "record_stock_trade", "record_stock_cash"):
         assert "không đặt lệnh" in SPECS[name].description or "không chuyển tiền" in SPECS[name].description
@@ -287,8 +287,8 @@ def test_crypto_overview_for_chat(db, user, feed):
     r = out.result
     assert r["dang_chay"] is True and r["btc_1_gio_pct"] == -0.67
     assert r["tong"]["so_bot"] == 1 and r["tong"]["tai_san_usd"] == 97.37 and r["tong"]["lai_lo_pct"] == -2.63
-    [bot] = r["bot_gia_lap"]
-    assert bot["ten"] == "Sóng mới (giả lập)" and bot["dang_giu"] == ["QI"] and bot["lai_lo_pct"] == -2.63
+    [bot] = r["bot"]
+    assert bot["ten"] == "Sóng mới" and bot["dang_giu"] == ["QI"] and bot["lai_lo_pct"] == -2.63
     [trade] = r["lenh_gan_day"]
     assert (trade["bot"], trade["coin"], trade["chieu"], trade["so_tien_usd"]) == ("Sóng mới", "QI", "mua", 7.86)
     assert "không mua bán tiền ảo" in r["ghi_chu"] and out.actions[0]["screen"] == "crypto"

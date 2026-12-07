@@ -2,6 +2,10 @@
 
 Mỗi mục ghi một việc đã xong, viết cho người không đọc mã cũng hiểu. Mới nhất ở trên.
 
+## 07/12/2026
+
+- Bỏ chữ *giả lập* khỏi mọi chữ hiển thị về bot (QĐ-73): màn Chứng khoán, màn Tiền ảo, tin báo tín hiệu trong chat và kết quả công cụ chat. Bot vẫn chạy tiền giả lập như cũ, chỉ đổi cách ghi theo yêu cầu của người dùng.
+
 ## 04/12/2026
 
 - Viết xong tính năng **Chứng khoán** (QĐ-70, QĐ-71). Trợ lý đọc số liệu của bot giả lập (các bot giao dịch chứng khoán Việt Nam bằng tiền giả lập trên giá thật) qua một cổng chỉ đọc có khóa; mỗi lệnh của bot thành một tín hiệu, tín hiệu của các bot được chọn báo vào phiên chat *Chứng khoán* kèm nút *Đã làm theo*, *Bỏ qua*, *Hỏi thêm*; có sổ danh mục thật do người dùng tự ghi sau khi tự đặt lệnh trên app công ty chứng khoán, trợ lý tính giá vốn, tiền mặt, lời lỗ. App thêm màn Chứng khoán (Tín hiệu, Bảng giá, Danh mục, Bot) và màn một mã có biểu đồ nến; hỏi trong chat được về thị trường, một mã, tín hiệu, danh mục. Trợ lý không đặt lệnh, không nối tài khoản chứng khoán, không khuyên mua bán; chỉ chủ tài khoản thấy.

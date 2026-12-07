@@ -110,9 +110,9 @@ describe('câu hỏi điền sẵn cho trợ lý', () => {
     expect(askPath('Phân tích mã FPT')).toBe('/?hoi=Ph%C3%A2n%20t%C3%ADch%20m%C3%A3%20FPT')
   })
 
-  it('câu hỏi nêu việc bot giả lập đã làm, không mang lời khuyên', () => {
+  it('câu hỏi nêu việc bot đã làm, không mang lời khuyên', () => {
     expect(symbolQuestion('FPT')).toBe('Phân tích mã FPT: cơ bản, kỹ thuật, tin tức và rủi ro.')
-    expect(signalQuestion(signal)).toBe('Bot giả lập Theo đà vừa mua FPT giá 46.800 đ. Phân tích mã FPT: cơ bản, kỹ thuật, tin tức và rủi ro.')
-    expect(signalQuestion({ ...signal, side: 'sell', price_vnd: null })).toBe('Bot giả lập Theo đà vừa bán FPT. Phân tích mã FPT: cơ bản, kỹ thuật, tin tức và rủi ro.')
+    expect(signalQuestion(signal)).toBe('Bot Theo đà vừa mua FPT giá 46.800 đ. Phân tích mã FPT: cơ bản, kỹ thuật, tin tức và rủi ro.')
+    expect(signalQuestion({ ...signal, side: 'sell', price_vnd: null })).toBe('Bot Theo đà vừa bán FPT. Phân tích mã FPT: cơ bản, kỹ thuật, tin tức và rủi ro.')
   })
 })

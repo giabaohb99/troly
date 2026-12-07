@@ -35,19 +35,19 @@ _cache: dict[str, tuple[float, dict]] = {}
 class StockFeedNotConnected(AppError):
     status = 409
     code = "STOCK_FEED_NOT_CONNECTED"
-    message = "Chưa nối dịch vụ bot chứng khoán giả lập."
+    message = "Chưa nối dịch vụ bot chứng khoán."
 
 
 class StockFeedUnavailable(AppError):
     status = 502
     code = "STOCK_FEED_UNAVAILABLE"
-    message = "Dịch vụ bot chứng khoán giả lập đang không trả lời, thử lại sau."
+    message = "Dịch vụ bot chứng khoán đang không trả lời, thử lại sau."
 
 
 class StockSymbolUnknown(AppError):
     status = 404
     code = "STOCK_SYMBOL_UNKNOWN"
-    message = "Mã này không thuộc rổ cổ phiếu mà bot giả lập theo dõi."
+    message = "Mã này không thuộc rổ cổ phiếu mà bot theo dõi."
 
 
 def set_transport(transport: httpx.BaseTransport | None) -> None:
@@ -83,7 +83,7 @@ def _get(path: str, params: dict | None = None) -> dict:
         raise StockSymbolUnknown()
     if resp.status_code in (401, 403):
         log.warning("Cổng chứng khoán từ chối khóa", extra={"status": resp.status_code})
-        raise StockFeedUnavailable("Dịch vụ bot chứng khoán giả lập từ chối khóa tích hợp.")
+        raise StockFeedUnavailable("Dịch vụ bot chứng khoán từ chối khóa tích hợp.")
     if resp.status_code != 200:
         log.warning("Cổng chứng khoán trả lỗi", extra={"status": resp.status_code, "path": path})
         raise StockFeedUnavailable()

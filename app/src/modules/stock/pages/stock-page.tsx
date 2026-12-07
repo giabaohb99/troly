@@ -79,7 +79,7 @@ export function StockPage() {
 
   return (
     <div className="flex flex-col gap-4 pb-8">
-      <PageHeader title="Chứng khoán" subtitle="Bot giả lập và sổ danh mục thật" />
+      <PageHeader title="Chứng khoán" subtitle="Bot và sổ danh mục thật" />
       <MarketSwitch active="stock" />
       <OfflineBanner />
       {overview.isPending && <div className="h-14 animate-pulse rounded-2xl bg-secondary" aria-busy="true" aria-label="Đang tải" />}

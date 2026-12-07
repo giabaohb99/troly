@@ -117,7 +117,7 @@ const SCRIPT: Omit<LiveItem, 'ts' | 'symbol'>[] = [
   { bot: 'Claude', agent: 'Claude quyết định', message: 'Bỏ: khối lượng dồn vào 3 ví, giá đã tăng 180% trong 20 phút.', kind: 'skip' },
   { bot: 'Bắt hồi', agent: 'Phân tích', message: 'Rơi 41% khỏi đỉnh nhưng chưa có nến xanh nào: chờ thêm.', kind: 'skip' },
   { bot: 'Sóng mới', agent: 'Chia vốn', message: 'Chia 12% vốn cho lệnh này.', kind: 'info' },
-  { bot: 'Sóng mới', agent: 'Khớp lệnh giả', message: 'Mua 12,00 USD (lệnh giả lập).', kind: 'keep' },
+  { bot: 'Sóng mới', agent: 'Khớp lệnh', message: 'Mua 12,00 USD.', kind: 'keep' },
   { bot: 'Xu hướng', agent: 'Canh lỗ', message: 'Lãi đang +38%, đã qua mốc bám đỉnh: bám đỉnh từ đây.', kind: 'info' },
   { bot: '', agent: 'Thị trường', message: 'BTC 1 giờ +0,42%: thị trường bình thường, các bot chạy đủ.', kind: 'info' },
 ]
@@ -139,7 +139,7 @@ function advance(nowMs: number) {
     const symbol = step.bot ? COINS[Math.floor(n / SCRIPT.length + n) % COINS.length] : ''
     const ts = n * 3 + 0.25
     live.unshift({ ...step, ts, symbol })
-    if (step.agent === 'Khớp lệnh giả') trades.unshift({ id: ++nextTradeId, ts, bot: step.bot, symbol, side: 'buy', amount: 12, pnl: null, reason: 'Đạt bộ lọc và qua kiểm định.' })
+    if (step.agent === 'Khớp lệnh') trades.unshift({ id: ++nextTradeId, ts, bot: step.bot, symbol, side: 'buy', amount: 12, pnl: null, reason: 'Đạt bộ lọc và qua kiểm định.' })
   }
   lastTick = tick
   live.splice(80)
@@ -184,7 +184,7 @@ function buildOverview(running: boolean): CryptoOverview {
 export const cryptoHandlers = [
   http.get(`${API}/stock/crypto/overview`, () => {
     const mode = localStorage.getItem('troly.mock.crypto')
-    if (mode === 'error') return ok({ status: 'error', message: 'Bot giả lập bản này chưa có phần tiền ảo.', data: null })
+    if (mode === 'error') return ok({ status: 'error', message: 'Bot bản này chưa có phần tiền ảo.', data: null })
     return ok({ status: 'ok', message: null, data: buildOverview(mode !== 'off') })
   }),
 ]

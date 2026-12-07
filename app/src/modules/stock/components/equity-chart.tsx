@@ -151,9 +151,9 @@ export function EquityChart({ lines }: { lines: ChartLine[] }) {
           )
         })}
       </ul>
-      <div ref={hostRef} className="h-64 w-full lg:h-80" role="img" aria-label="Biểu đồ biến thiên tài sản của các bot giả lập theo phần trăm so với vốn ban đầu" />
+      <div ref={hostRef} className="h-64 w-full lg:h-80" role="img" aria-label="Biểu đồ biến thiên tài sản của các bot theo phần trăm so với vốn ban đầu" />
       <p className="text-[11px] text-muted-foreground">
-        Phần trăm so với vốn ban đầu của từng bot (tiền giả lập). Biểu đồ vẽ bằng{' '}
+        Phần trăm so với vốn ban đầu của từng bot. Biểu đồ vẽ bằng{' '}
         <button type="button" className="underline underline-offset-2" onClick={() => void openExternal('https://www.tradingview.com/')}>
           TradingView Lightweight Charts
         </button>

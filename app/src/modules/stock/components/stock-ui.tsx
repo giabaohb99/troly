@@ -4,7 +4,7 @@ import { cn } from '@/shared/utils/cn'
 
 // Mảnh giao diện dùng chung trong màn Chứng khoán: hàng thẻ, viên lọc, ô số liệu, câu trạng thái.
 
-export const SIM_NOTE = 'Lệnh của bot giả lập, không phải lời khuyên.'
+export const SIM_NOTE = 'Lệnh của bot, không phải lời khuyên.'
 
 export interface TabItem<T extends string> {
   value: T

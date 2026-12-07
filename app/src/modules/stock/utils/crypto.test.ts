@@ -120,14 +120,14 @@ describe('gộp dòng trực tiếp', () => {
   })
 
   it('cùng một giây thì giữ thứ tự máy chủ trả', () => {
-    const merged = mergeLive([], [live(101, 'sau', { agent: 'Khớp lệnh giả' }), live(101, 'trước')])
+    const merged = mergeLive([], [live(101, 'sau', { agent: 'Khớp lệnh' }), live(101, 'trước')])
     expect(merged.items.map((item) => item.message)).toEqual(['sau', 'trước'])
   })
 })
 
 describe('lọc dòng trực tiếp', () => {
   const items = [
-    live(105, 'mua ABC 25 USD', { agent: 'Khớp lệnh giả', kind: 'keep' }),
+    live(105, 'mua ABC 25 USD', { agent: 'Khớp lệnh', kind: 'keep' }),
     live(104, 'đạt bộ lọc', { kind: 'pass' }),
     live(103, 'thanh khoản thấp', { kind: 'skip', bot: 'Xu hướng' }),
     live(102, 'BTC 1 giờ +0,4%', { bot: '', agent: 'Thị trường', symbol: '' }),

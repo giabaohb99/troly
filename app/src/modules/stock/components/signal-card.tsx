@@ -47,7 +47,7 @@ export function SignalCard({ signal }: { signal: Signal }) {
       <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
         <Bot className="size-4 shrink-0" />
         <span className="min-w-0 truncate">
-          Bot giả lập <span className="font-medium text-foreground">{signal.bot_name}</span>
+          Bot <span className="font-medium text-foreground">{signal.bot_name}</span>
         </span>
       </p>
       <dl className="grid grid-cols-3 gap-2 rounded-xl bg-secondary px-3 py-2 text-sm">
@@ -68,7 +68,6 @@ export function SignalCard({ signal }: { signal: Signal }) {
         <p className="text-sm">
           <span className="text-muted-foreground">{signal.pnl_vnd > 0 ? 'Bot lãi ' : signal.pnl_vnd < 0 ? 'Bot lỗ ' : 'Bot hòa vốn '}</span>
           <span className={cn('font-semibold tabular-nums', TONE_TEXT[signTone(signal.pnl_vnd)])}>{formatSignedDong(signal.pnl_vnd)}</span>
-          <span className="text-muted-foreground"> (tiền giả lập)</span>
         </p>
       )}
       {signal.reason && (

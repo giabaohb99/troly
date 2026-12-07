@@ -75,13 +75,13 @@ def test_later_trades_are_new_and_only_listed_bots_are_reported(db, user, feed, 
     assert (chuyen_gia.shares, chuyen_gia.price_vnd, chuyen_gia.amount_vnd) == (19, 156981, 2987113)
 
     [report] = _reports(db, user)
-    assert report.notify_done is True and report.model == "Bot chứng khoán giả lập"
+    assert report.notify_done is True and report.model == "Bot chứng khoán"
     assert report.text.split("\n\n") == [
-        "Bot Chuyên gia (giả lập) vừa MUA 19 cổ phiếu FRT giá 156.981 đ, hết 2.987.113 đ.",
+        "Bot Chuyên gia vừa MUA 19 cổ phiếu FRT giá 156.981 đ, hết 2.987.113 đ.",
         "Lý do của bot: điểm cơ bản 0.51, vượt đỉnh 20 phiên. lô lẻ, 30% tài sản",
         "Mốc bán của bot: cắt lỗ ở 145.992 đ (-7%); bắt đầu bám đỉnh từ 169.539 đ (+8%), rơi 7% từ đỉnh thì "
         "bán; chốt nửa ở 180.528 đ (+15%); giữ tối đa 30 ngày. Hàng về (T+2) lúc 10:00 ngày 06/12/2026.",
-        "Đây là lệnh của bot giả lập, không phải lời khuyên. Đại ca tự quyết có làm theo hay không.",
+        "Đây là lệnh của bot, không phải lời khuyên. Đại ca tự quyết có làm theo hay không.",
     ]
     choices, open_screen = report.actions
     sid = chuyen_gia.id
@@ -115,7 +115,7 @@ def test_later_trades_are_new_and_only_listed_bots_are_reported(db, user, feed, 
     # Điện thoại nhận thông báo Trợ lý đã trả lời, mở đúng phiên.
     notices = notice_service.list_notices(db, user.user_id, cursor)["items"]
     [notice] = [n for n in notices if n["kind"] == "chat_done"]
-    assert notice["conversation_id"] == conv["id"] and notice["body"].startswith("Bot Chuyên gia (giả lập)")
+    assert notice["conversation_id"] == conv["id"] and notice["body"].startswith("Bot Chuyên gia")
 
 
 def test_sync_again_does_not_duplicate_or_report_twice(db, user, feed, frozen_clock):
@@ -153,7 +153,7 @@ def test_notify_bots_setting_controls_who_is_reported(db, user, feed, frozen_clo
     setting_service.update(db, user.user_id, {"stock.notify_bots": ["theo-da", "claude"]})
     feed["trades"] += [feed_trade(4, "chuyen-gia"), feed_trade(5, "theo-da"), feed_trade(6, "claude")]
     assert service.sync_signals(db, user) == {"saved": 3, "notified": 2}
-    assert [r.text.split(" (giả lập)")[0] for r in _reports(db, user)] == ["Bot Theo đà", "Bot Claude"]
+    assert [r.text.split(" vừa")[0] for r in _reports(db, user)] == ["Bot Theo đà", "Bot Claude"]
 
     setting_service.update(db, user.user_id, {"stock.notify_bots": []})
     feed["trades"].append(feed_trade(7, "theo-da"))
@@ -187,10 +187,10 @@ def test_sell_signal_reports_bot_profit_and_real_holding(db, user, feed, frozen_
     service.sync_signals(db, user)
     win, loss = _reports(db, user)
     assert win.text.split("\n\n") == [
-        "Bot Chuyên gia (giả lập) vừa BÁN 19 cổ phiếu FRT giá 170.000 đ, thu 3.221.925 đ, lãi 234.812 đ.",
+        "Bot Chuyên gia vừa BÁN 19 cổ phiếu FRT giá 170.000 đ, thu 3.221.925 đ, lãi 234.812 đ.",
         "Lý do bán của bot: lãi 15%, chốt nửa",
         "Sổ thật của đại ca đang giữ 10 cổ phiếu FRT.",
-        "Đây là lệnh của bot giả lập, không phải lời khuyên. Đại ca tự quyết có làm theo hay không.",
+        "Đây là lệnh của bot, không phải lời khuyên. Đại ca tự quyết có làm theo hay không.",
     ]
     assert "thu 1.197.000 đ, lỗ 53.000 đ." in loss.text and "Sổ thật" not in loss.text
     assert win.actions[0]["options"][0]["value"].endswith("(bán FRT)")
@@ -205,7 +205,7 @@ def test_report_wording_stays_neutral(db, user, feed, frozen_clock):
     service.sync_signals(db, user)
     for report in _reports(db, user):
         lowered = report.text.lower()
-        assert "giả lập" in lowered and "không phải lời khuyên" in lowered
+        assert "giả lập" not in lowered and "không phải lời khuyên" in lowered
         own_words = lowered.split("lý do")[0] + lowered.rsplit("\n\n", 1)[-1]
         for banned in ("nên mua", "nên bán", "khuyến nghị"):
             assert banned not in own_words
@@ -216,7 +216,7 @@ def test_trade_without_price_has_short_report(db, user, feed, frozen_clock):
     feed["trades"] = [feed_trade(1, shares=None, price=None)]
     service.sync_signals(db, user)
     [report] = _reports(db, user)
-    assert report.text.startswith("Bot Chuyên gia (giả lập) vừa MUA FRT, hết 2.987.113 đ.")
+    assert report.text.startswith("Bot Chuyên gia vừa MUA FRT, hết 2.987.113 đ.")
     assert "cắt lỗ ở -7%" in report.text and "chốt nửa ở +15%" in report.text
 
 

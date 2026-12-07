@@ -212,7 +212,7 @@ describe('thẻ tín hiệu', () => {
   it('Hỏi thêm mở màn chat với câu hỏi điền sẵn về mã', () => {
     renderCard()
     fireEvent.click(screen.getByRole('button', { name: 'Hỏi thêm' }))
-    expect(screen.getByTestId('where').textContent).toBe('/?hoi=Bot giả lập Theo đà vừa mua FPT giá 46.800 đ. Phân tích mã FPT: cơ bản, kỹ thuật, tin tức và rủi ro.')
+    expect(screen.getByTestId('where').textContent).toBe('/?hoi=Bot Theo đà vừa mua FPT giá 46.800 đ. Phân tích mã FPT: cơ bản, kỹ thuật, tin tức và rủi ro.')
   })
 
   it('tín hiệu đã quyết thì không còn nút Đã làm theo, Bỏ qua', () => {

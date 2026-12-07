@@ -19,10 +19,10 @@ function BotCard({ bot }: { bot: Bot }) {
       </div>
       <p className="text-sm text-muted-foreground">{bot.description}</p>
       <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Tài sản giả lập" value={formatDong(bot.equity)} sub={`Vốn đầu ${formatDong(bot.start)}`} />
+        <Stat label="Tài sản" value={formatDong(bot.equity)} sub={`Vốn đầu ${formatDong(bot.start)}`} />
         <Stat label="Lời lỗ" tone={TONE_TEXT[signTone(bot.pnl)]} value={formatChangePct(bot.pnl_pct)} sub={formatSignedDong(bot.pnl)} />
         <Stat label="Thắng, thua" value={`${bot.wins} thắng, ${bot.losses} thua`} sub={`${bot.closed} lệnh đã đóng`} />
-        <Stat label="Tiền mặt giả lập" value={formatDong(bot.cash)} />
+        <Stat label="Tiền mặt" value={formatDong(bot.cash)} />
       </div>
       <div className="flex flex-col gap-1">
         <p className="text-xs font-semibold tracking-wide text-muted-foreground">LỆNH ĐANG GIỮ ({bot.positions.length})</p>
@@ -68,10 +68,10 @@ export function BotsTab({ bots }: { bots: Bot[] }) {
     <div className="flex flex-col gap-3">
       <p className="flex items-start gap-2 rounded-2xl border bg-card px-4 py-3 text-sm text-muted-foreground">
         <FlaskConical className="mt-0.5 size-4 shrink-0 text-primary" />
-        Các bot dưới đây giao dịch bằng tiền giả lập với giá thật, không phải tài khoản thật. Kết quả của bot không phải lời khuyên; mọi lệnh thật do người dùng tự quyết.
+        Kết quả của bot không phải lời khuyên; mọi lệnh thật do người dùng tự quyết.
       </p>
       {bots.length === 0 ? (
-        <EmptyState icon={FlaskConical} text="Chưa có bot giả lập nào đang chạy." />
+        <EmptyState icon={FlaskConical} text="Chưa có bot nào đang chạy." />
       ) : (
         <div className="grid items-start gap-3 lg:grid-cols-2">
           {bots.map((bot) => (

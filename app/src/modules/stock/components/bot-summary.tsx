@@ -23,13 +23,13 @@ export interface Money {
 const toneOf = (value: number | null | undefined) => TONE_TEXT[signTone(value)]
 
 // Hàng số lớn: tổng của mọi bot giả lập. Điện thoại xếp lưới 2 cột, màn rộng một hàng.
-export function TotalsPanel({ title, note, totals, money, holdingsLabel }: { title: string; note: string; totals: BotTotals; money: Money; holdingsLabel: string }) {
+export function TotalsPanel({ title, note, totals, money, holdingsLabel }: { title: string; note?: string; totals: BotTotals; money: Money; holdingsLabel: string }) {
   return (
     <Panel>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <FlaskConical className="size-4 text-primary" />
         <h2 className="font-semibold">{title}</h2>
-        <span className="text-xs text-muted-foreground">{note}</span>
+        {note && <span className="text-xs text-muted-foreground">{note}</span>}
       </div>
       <div className="grid grid-cols-2 gap-x-4 gap-y-3 lg:grid-cols-7">
         <div className="col-span-2 flex min-w-0 flex-col lg:col-span-1">
@@ -101,7 +101,7 @@ export function BotsTable<T extends SummaryBot>({ bots, money, note, action, ext
   return (
     <Panel title={`Các bot (${bots.length})`} note={note} action={action}>
       {bots.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Chưa có bot giả lập nào đang chạy.</p>
+        <p className="text-sm text-muted-foreground">Chưa có bot nào đang chạy.</p>
       ) : (
         <div>
           <div className={cn('hidden border-b pb-2 text-xs text-muted-foreground', gridClass)} style={grid} aria-hidden="true">

@@ -473,8 +473,8 @@ function buildDetail(row: BoardRow): SymbolDetail {
 // Giả cảnh dịch vụ bot hỏng hoặc chưa bật để xem thẻ trạng thái.
 function outage() {
   const mode = localStorage.getItem('troly.mock.stock')
-  if (mode === 'error') return { status: 'error', message: 'Chưa lấy được số liệu từ bot giả lập, thử lại sau ít phút.', data: null }
-  if (mode === 'disabled') return { status: 'disabled', message: 'Chưa nối dịch vụ bot giả lập.', data: null }
+  if (mode === 'error') return { status: 'error', message: 'Chưa lấy được số liệu từ bot, thử lại sau ít phút.', data: null }
+  if (mode === 'disabled') return { status: 'disabled', message: 'Chưa nối dịch vụ bot.', data: null }
   return null
 }
 

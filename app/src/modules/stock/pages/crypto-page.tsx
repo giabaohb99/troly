@@ -119,7 +119,7 @@ function CryptoBoard({ data, updatedAt }: { data: CryptoOverview; updatedAt: num
   return (
     <>
       <StatusStrip data={data} updatedAt={updatedAt} />
-      <TotalsPanel title="Bot giả lập (tiền giả lập, USD)" note="Giá thật, không phải tài khoản thật." totals={resolveTotals(data)} money={USD} holdingsLabel="Coin đang giữ" />
+      <TotalsPanel title="Tổng các bot (USD)" totals={resolveTotals(data)} money={USD} holdingsLabel="Coin đang giữ" />
       <EquityPanel lines={lines} />
       <BotsTable
         bots={data.bots}
@@ -161,17 +161,17 @@ export function CryptoPage() {
   const data = card?.status === 'ok' ? card.data : null
   return (
     <div className="flex flex-col gap-4 pb-8">
-      <PageHeader title="Tiền ảo" subtitle="Bot giả lập chạy trực tiếp, chỉ để xem" />
+      <PageHeader title="Tiền ảo" subtitle="Bot chạy trực tiếp, chỉ để xem" />
       <MarketSwitch active="crypto" />
       <OfflineBanner />
       {query.isPending && <SkeletonList rows={6} />}
       {query.isError && !card && <ErrorState error={query.error} onRetry={() => void query.refetch()} />}
-      {card && card.status !== 'ok' && <StatusNote status={card.status} message={card.message || 'Chưa lấy được số liệu tiền ảo từ bot giả lập.'} />}
+      {card && card.status !== 'ok' && <StatusNote status={card.status} message={card.message || 'Chưa lấy được số liệu tiền ảo từ bot.'} />}
       {card?.status === 'ok' && !data && <StatusNote status="error" message="Máy chủ chưa trả số liệu tiền ảo." />}
       {data && <CryptoBoard data={data} updatedAt={query.dataUpdatedAt} />}
       <p className="flex items-start gap-2 text-xs text-muted-foreground">
         <Info className="mt-0.5 size-3.5 shrink-0" />
-        Đây là các bot giả lập chạy bằng tiền giả lập, chỉ để xem. Trợ lý không mua bán tiền ảo và không có sổ thật cho tiền ảo.
+        Màn này chỉ để xem các bot. Trợ lý không mua bán tiền ảo và không có sổ thật cho tiền ảo.
       </p>
     </div>
   )

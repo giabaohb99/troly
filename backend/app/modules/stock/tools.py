@@ -3,7 +3,7 @@
 Đọc: tổng quan, hồ sơ một mã, tín hiệu, danh mục thật, mốc canh giá. Ghi: quyết một tín hiệu, ghi lệnh thật,
 ghi nạp rút, đặt và hủy mốc canh giá. Sổ thật là lệnh người dùng tự đặt ở công ty chứng khoán rồi kể lại; không
 công cụ nào đặt lệnh. Mốc canh giá chỉ để trợ lý báo khi giá chạm, không bán hộ. Mô tả công cụ dặn model chỉ thuật
-lại số liệu và việc bot giả lập đã làm, không khuyên mua bán, không khuyên mức giá.
+lại số liệu và việc bot đã làm, không khuyên mua bán, không khuyên mức giá.
 """
 
 from datetime import datetime
@@ -26,19 +26,21 @@ MAX_MOVERS = 5
 MAX_BOT_POSITIONS = 15
 
 NEUTRAL_RULE = (
-    "Luật trả lời: chỉ thuật lại số liệu và việc bot giả lập đã làm, mọi con số lấy từ công cụ, không tự tính "
-    "hay đoán thêm. Không khuyên mua bán, không nói nên mua, nên bán hay khuyến nghị, không dự đoán giá. Nhắc "
-    "đây là bot giả lập (tiền giả lập, giá thật) và người dùng tự quyết."
+    "Luật trả lời: chỉ thuật lại số liệu và việc bot đã làm, mọi con số lấy từ công cụ, không tự tính "
+    "hay đoán thêm. Không khuyên mua bán, không nói nên mua, nên bán hay khuyến nghị, không dự đoán giá; người "
+    "dùng tự quyết. Số của bot là của bot (tiền giả lập, giá thật), không phải sổ của người dùng. Người dùng đã "
+    "biết điều này: gọi là bot, không gắn chữ giả lập vào tên bot và không nhắc lại, trừ khi được hỏi tiền của bot "
+    "là thật hay không."
 )
 NOTE = (
-    "Số của bot là giả lập (tiền giả lập, giá thật); sổ thật là lệnh người dùng tự ghi. Chỉ thuật lại số liệu, "
-    "không khuyên mua bán; người dùng tự quyết."
+    "Số của bot là của bot, không phải sổ của người dùng; sổ thật là lệnh người dùng tự ghi. Chỉ thuật lại số "
+    "liệu, không khuyên mua bán; người dùng tự quyết."
 )
 ALERT_RULE = (
     "Mốc canh giá chỉ để trợ lý báo vào chat khi giá chạm mốc; trợ lý không bán hộ, không đặt lệnh. Muốn tự động "
     "bán thì người dùng đặt lệnh điều kiện trên app công ty chứng khoán với cùng mức giá, nhắc điều này khi đặt "
     "mốc. Không khuyên mức giá, không gợi ý đặt mốc ở đâu, không nói nên bán: người dùng tự chọn mốc. Nếu được "
-    "hỏi thì chỉ thuật lại mốc bán của bot giả lập như một số liệu. Mọi con số lấy từ công cụ."
+    "hỏi thì chỉ thuật lại mốc bán của bot như một số liệu. Mọi con số lấy từ công cụ."
 )
 ALERT_STATUS_LABEL = {"active": "dang_canh", "triggered": "da_cham", "cancelled": "da_huy"}
 STATUS_LABEL = {"new": "moi", "followed": "da_lam_theo", "skipped": "bo_qua", "expired": "het_han"}
@@ -97,7 +99,7 @@ def _signal_brief(s: dict, tz: str) -> dict:
     levels = s.get("levels")
     return {
         "signal_id": s["id"],
-        "bot": f"{s['bot_name']} (giả lập)",
+        "bot": f"{s['bot_name']}",
         "ma": s["symbol"],
         "chieu": SIDE_LABEL[s["side"]],
         "so_cp": s["shares"],
@@ -308,7 +310,7 @@ def _bot_brief(bot: dict) -> dict:
     ]
     return {
         "bot_id": bot.get("id"),
-        "ten": f"{bot.get('name')} (giả lập)",
+        "ten": f"{bot.get('name')}",
         "mo_ta": bot.get("description"),
         "tam_dung": bool(bot.get("paused")),
         "von_ban_dau_vnd": _vnd(bot.get("start")),
@@ -343,7 +345,7 @@ def run_overview(ctx: ToolContext, data: EmptyInput) -> ToolOutput:
     result = {
         "vnindex": {"gia_tri": _num(index.get("value")), "thay_doi_pct": _num(index.get("change_pct"))},
         "phien": {"trang_thai": market.get("label"), "dang_giao_dich": bool(market.get("live"))},
-        "bot_gia_lap": [_bot_brief(b) for b in raw.get("bots") or []],
+        "bot": [_bot_brief(b) for b in raw.get("bots") or []],
         "tang_manh_nhat": [_mover(r) for r in reversed(ranked[-MAX_MOVERS:])],
         "giam_manh_nhat": [_mover(r) for r in ranked[:MAX_MOVERS]],
         "danh_muc_that": _portfolio_brief(portfolio, ctx.user.timezone),
@@ -356,15 +358,15 @@ def run_overview(ctx: ToolContext, data: EmptyInput) -> ToolOutput:
 
 MAX_CRYPTO_TRADES = 8
 CRYPTO_NOTE = (
-    "Đây là các bot tiền ảo giả lập (tiền giả lập tính bằng USD, giá thật), chỉ để xem. Trợ lý không mua bán tiền "
-    "ảo, không có sổ thật, tín hiệu hay mốc canh giá cho tiền ảo."
+    "Phần tiền ảo chỉ để xem các bot (đơn vị USD). Trợ lý không mua bán tiền ảo, không có sổ thật, tín hiệu hay "
+    "mốc canh giá cho tiền ảo."
 )
 
 
 def _crypto_bot_brief(bot: dict) -> dict:
     return _compact(
         {
-            "ten": f"{bot.get('name')} (giả lập)",
+            "ten": f"{bot.get('name')}",
             "tam_dung": bool(bot.get("paused")),
             "von_usd": _num(bot.get("start")),
             "tai_san_usd": _num(bot.get("equity")),
@@ -401,7 +403,7 @@ def run_crypto_overview(ctx: ToolContext, data: EmptyInput) -> ToolOutput:
                 "thua": totals.get("losses"),
             }
         ),
-        "bot_gia_lap": [_crypto_bot_brief(b) for b in raw.get("bots") or []],
+        "bot": [_crypto_bot_brief(b) for b in raw.get("bots") or []],
         "lenh_gan_day": [
             _compact(
                 {
@@ -519,9 +521,9 @@ def run_symbol(ctx: ToolContext, data: SymbolInput) -> ToolOutput:
         ],
         "nhan_dinh_cua_bot_claude": [
             {
-                "bot": f"{v.get('bot') or v.get('bot_id')} (giả lập)",
+                "bot": f"{v.get('bot') or v.get('bot_id')}",
                 "luc": _epoch(v.get("ts"), tz),
-                "bot_quyet_dinh": "mua giả lập" if v.get("decision") == "buy" else "bỏ qua",
+                "bot_quyet_dinh": "mua" if v.get("decision") == "buy" else "bỏ qua",
                 "do_tin": _num(v.get("confidence")),
                 "ly_do": v.get("reason"),
             }
@@ -529,7 +531,7 @@ def run_symbol(ctx: ToolContext, data: SymbolInput) -> ToolOutput:
         ],
         "moi_bot_nghi_gi": [
             {
-                "bot": f"{b.get('bot') or b.get('bot_id')} (giả lập)",
+                "bot": f"{b.get('bot') or b.get('bot_id')}",
                 "trang_thai": b.get("status"),
                 "ly_do": b.get("reasons") or [],
             }
@@ -537,7 +539,7 @@ def run_symbol(ctx: ToolContext, data: SymbolInput) -> ToolOutput:
         ],
         "bot_dang_giu": [
             {
-                "bot": f"{h.get('bot') or h.get('bot_id')} (giả lập)",
+                "bot": f"{h.get('bot') or h.get('bot_id')}",
                 "so_cp": h.get("shares"),
                 "gia_von_vnd": _vnd(h.get("avg_price")),
                 "lai_lo_pct": _num(h.get("pnl_pct")),
@@ -724,7 +726,7 @@ TOOLS = [
         name="get_stock_overview",
         label="Đang xem chứng khoán",
         description=(
-            "Tổng quan chứng khoán: VN-Index, trạng thái phiên, từng bot giả lập (vốn, tài sản, lãi lỗ, mã đang "
+            "Tổng quan chứng khoán: VN-Index, trạng thái phiên, từng bot (vốn, tài sản, lãi lỗ, mã đang "
             "giữ), mã tăng giảm mạnh nhất rổ cổ phiếu, danh mục thật người dùng tự ghi và số tín hiệu chưa quyết. "
             + NEUTRAL_RULE
         ),
@@ -737,7 +739,7 @@ TOOLS = [
         label="Đang xem mã chứng khoán",
         description=(
             "Hồ sơ một mã trong rổ cổ phiếu: giá, chỉ báo kỹ thuật, số liệu cơ bản (P/E, ROE, tăng trưởng), điểm xếp "
-            "hạng so với cùng nhóm, đà giá, tiêu đề tin, nhận định của bot Claude, mỗi bot giả lập đang nghĩ gì "
+            "hạng so với cùng nhóm, đà giá, tiêu đề tin, nhận định của bot Claude, mỗi bot đang nghĩ gì "
             "về mã, bot nào đang giữ, phần người dùng đang giữ thật. Hỏi về một mã thì gọi công cụ này, không trả "
             "lời theo trí nhớ. " + NEUTRAL_RULE
         ),
@@ -749,7 +751,7 @@ TOOLS = [
         name="list_stock_signals",
         label="Đang xem tín hiệu chứng khoán",
         description=(
-            "Liệt kê tín hiệu chứng khoán: mỗi tín hiệu là một lệnh bot giả lập đã đặt (mã, chiều, số cổ phiếu, "
+            "Liệt kê tín hiệu chứng khoán: mỗi tín hiệu là một lệnh bot đã đặt (mã, chiều, số cổ phiếu, "
             "giá, lý do của bot, mốc bán của bot), kèm trạng thái người dùng đã quyết hay chưa. Dùng để tìm "
             "signal_id. " + NEUTRAL_RULE
         ),
@@ -848,7 +850,7 @@ TOOLS = [
         name="get_crypto_overview",
         label="Đang xem bot tiền ảo",
         description=(
-            "Tình hình các bot tiền ảo giả lập (tính bằng USD): có đang chạy không, tổng tài sản và lãi lỗ, từng bot "
+            "Tình hình các bot tiền ảo (tính bằng USD): có đang chạy không, tổng tài sản và lãi lỗ, từng bot "
             "(tài sản, lãi lỗ, thắng thua, coin đang giữ) và các lệnh gần đây kèm lý do. Trợ lý không mua bán tiền "
             "ảo và không có sổ thật cho tiền ảo. " + NEUTRAL_RULE
         ),

@@ -58,7 +58,7 @@ GUARD_KEYS = ("stop_loss_pct", "trail_after_pct", "trailing_pct", "take_profit_p
 SETTING_NOTIFY_BOTS = "stock.notify_bots"
 SETTING_CONVERSATION = "stock.conversation_id"
 CONVERSATION_TITLE = "Chứng khoán"
-REPORT_MODEL = "Bot chứng khoán giả lập"
+REPORT_MODEL = "Bot chứng khoán"
 SCREEN_MAIN = "stock"
 SCREEN_SYMBOL = "stock_symbol"
 ALERT_KINDS = ("stop_loss", "take_profit", "trailing")
@@ -72,7 +72,7 @@ ALERT_NOTICE = (
     "chứng khoán với cùng mức giá."
 )
 
-DISCLAIMER = "Đây là lệnh của bot giả lập, không phải lời khuyên. Đại ca tự quyết có làm theo hay không."
+DISCLAIMER = "Đây là lệnh của bot, không phải lời khuyên. Đại ca tự quyết có làm theo hay không."
 SIDE_LABEL = {"buy": "mua", "sell": "bán"}
 
 
@@ -642,7 +642,7 @@ def _guard_line(signal: StockSignal, tz: str) -> str | None:
 
 def signal_message(signal: StockSignal, tz: str, held: int = 0) -> str:
     """Tin báo một tín hiệu, giọng trung tính: thuật lại lệnh của bot giả lập, không khuyên mua bán."""
-    head = f"Bot {signal.bot_name} (giả lập) vừa {SIDE_LABEL[signal.side].upper()} "
+    head = f"Bot {signal.bot_name} vừa {SIDE_LABEL[signal.side].upper()} "
     head += f"{signal.shares} cổ phiếu {signal.symbol}" if signal.shares else signal.symbol
     if signal.price_vnd:
         head += f" giá {format_vnd(signal.price_vnd)}"
@@ -700,7 +700,7 @@ def _report_conversation(session: Session, user: UserContext) -> int:
 
 def _notify_signal(session: Session, user: UserContext, signal: StockSignal, held: int) -> int:
     note = (
-        f"(Hệ thống) Bot chứng khoán giả lập {signal.bot_name} vừa {_side_phrase(signal)}; đã lưu thành tín hiệu "
+        f"(Hệ thống) Bot chứng khoán {signal.bot_name} vừa {_side_phrase(signal)}; đã lưu thành tín hiệu "
         f"chứng khoán số {signal.id} (signal_id={signal.id}), đang chờ người dùng quyết."
     )
     return chat_service.post_report(

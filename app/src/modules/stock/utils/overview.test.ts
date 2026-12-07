@@ -46,7 +46,7 @@ const theoDa = bot('theo-da', { name: 'Theo đà', cash: 6_000_000, equity: 10_1
 const batDay = bot('bat-day', { name: 'Bắt đáy', cash: 4_000_000, equity: 9_900_000, pnl: -100_000, pnl_pct: -1, positions: [position('BID', 100, 30_000, 29_500), position('FRT', 20, 150_000, 147_500)] })
 const moi = bot('moi', { name: 'Bot mới', paused: true })
 
-describe('tổng của mọi bot giả lập (dự phòng khi máy chủ cũ chưa trả totals)', () => {
+describe('tổng của mọi bot (dự phòng khi máy chủ cũ chưa trả totals)', () => {
   it('cộng từ danh sách bot, phần trăm lời lỗ tính trên tổng vốn ban đầu', () => {
     expect(computeTotals([theoDa, batDay, moi])).toEqual<BotTotals>({
       bots: 3,

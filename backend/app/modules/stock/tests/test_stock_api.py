@@ -82,7 +82,7 @@ def test_overview_is_error_card_when_feed_is_down(auth_client, feed):
     card = _data(auth_client.get(f"{BASE}/overview"))  # vẫn 200, màn hình không chết
     assert card == {
         "status": "error",
-        "message": "Dịch vụ bot chứng khoán giả lập đang không trả lời, thử lại sau.",
+        "message": "Dịch vụ bot chứng khoán đang không trả lời, thử lại sau.",
         "data": None,
     }
     # Sổ thật vẫn xem được, chỉ thiếu giá.

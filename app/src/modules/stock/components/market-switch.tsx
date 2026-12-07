@@ -10,7 +10,7 @@ const MARKETS = [
 // Cặp nút chuyển qua lại giữa hai thị trường của cùng hệ thống bot giả lập: Chứng khoán và Tiền ảo.
 export function MarketSwitch({ active }: { active: 'stock' | 'crypto' }) {
   return (
-    <nav aria-label="Thị trường của bot giả lập" className="flex gap-1 self-start rounded-full bg-secondary p-1">
+    <nav aria-label="Thị trường của bot" className="flex gap-1 self-start rounded-full bg-secondary p-1">
       {MARKETS.map(({ key, to, label, icon: Icon }) => (
         <Link
           key={key}

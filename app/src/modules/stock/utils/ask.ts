@@ -9,5 +9,5 @@ export const symbolQuestion = (symbol: string) => `Phân tích mã ${symbol}: c�
 export function signalQuestion(signal: Signal): string {
   const action = signal.side === 'buy' ? 'mua' : 'bán'
   const price = signal.price_vnd ? ` giá ${formatDong(signal.price_vnd)}` : ''
-  return `Bot giả lập ${signal.bot_name} vừa ${action} ${signal.symbol}${price}. ${symbolQuestion(signal.symbol)}`
+  return `Bot ${signal.bot_name} vừa ${action} ${signal.symbol}${price}. ${symbolQuestion(signal.symbol)}`
 }

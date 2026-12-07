@@ -17,11 +17,11 @@ const FILTERS: { value: SignalFilter; label: string }[] = [
 ]
 
 const EMPTY_TEXT: Record<SignalFilter, string> = {
-  new: 'Chưa có tín hiệu mới. Khi bot giả lập đặt lệnh, tín hiệu hiện ở đây để tự xem xét.',
+  new: 'Chưa có tín hiệu mới. Khi bot đặt lệnh, tín hiệu hiện ở đây để tự xem xét.',
   followed: 'Chưa có tín hiệu nào đã làm theo.',
   skipped: 'Chưa có tín hiệu nào đã bỏ qua.',
   expired: 'Chưa có tín hiệu nào hết hạn.',
-  all: 'Chưa có tín hiệu nào. Khi bot giả lập đặt lệnh, tín hiệu hiện ở đây.',
+  all: 'Chưa có tín hiệu nào. Khi bot đặt lệnh, tín hiệu hiện ở đây.',
 }
 
 // Thẻ Tín hiệu: lệnh của các bot giả lập, mặc định chỉ tín hiệu mới, lọc theo trạng thái.
