@@ -173,3 +173,22 @@ def test_fixed_sentence_drops_reviewer_words():
     assert digest._LEAK.sub("", "Nguồn nói giá tăng") == "giá tăng"
     assert digest._LEAK.sub("", "Theo đoạn nguồn, giá tăng") == "giá tăng"
     assert digest._LEAK.sub("", "Nguồn vốn dồi dào") == "Nguồn vốn dồi dào"
+
+
+def test_notes_split_in_half_when_output_breaks(db, user, s3, monkeypatch):
+    b = _book(db, user, monkeypatch)
+    seen = []
+
+    def fake(*, output_model, content, **kw):
+        lines = content.split("\n\n", 1)[1].count("[p")
+        seen.append(lines)
+        if lines > 1:
+            return None  # đầu ra hỏng khi phần quá dài
+        return digest.ChapterNotes(title="Nửa", points=[digest.NoteItem(text="Ý", refs=[0])], cards=[])
+
+    from app.ai import extract as ai_extract
+
+    monkeypatch.setattr(ai_extract, "extract_structured", fake)
+    digest.start_digest(db, user, b.id)
+    out = digest.run_stage(db, b.id, "notes")
+    assert out["notes"] >= 1 and len(seen) > out["chunks"]
