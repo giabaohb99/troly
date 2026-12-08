@@ -7,6 +7,7 @@ import { getErrorMessage } from '@/core/api/api-error'
 import { Files } from '@/core/native/files'
 import { addAnnotation, deleteAnnotation, getBook, getDownload, getSection, listAnnotations, retryBook, saveProgress, updateAnnotation } from '@/modules/book/api/book-api'
 import { AnnotationDialog, type Draft, NotesPanel, SelectionBar, SettingsDialog, TocDialog } from '@/modules/book/components/reader-panels'
+import { ModeSwitch } from '@/modules/book/components/mode-switch'
 import { LookupPanel, SearchPanel } from '@/modules/book/components/search-panels'
 import type { Anchor, Annotation, AnnotationInput, HighlightColor, SearchHit } from '@/modules/book/types/book'
 import {
@@ -323,7 +324,7 @@ function Reader({ bookId }: { bookId: number }) {
   const current = sections[sectionIdx]
   return (
     <div className="flex h-dvh flex-col" style={{ background: theme.bg, color: theme.fg }}>
-      <header className="z-20 flex shrink-0 items-center gap-1 border-b bg-background px-2 pt-[max(env(safe-area-inset-top),0.5rem)] pb-2 text-foreground">
+      <header className="z-20 flex shrink-0 flex-wrap items-center gap-1 border-b bg-background px-2 pt-[max(env(safe-area-inset-top),0.5rem)] pb-2 text-foreground">
         <Button size="icon" variant="ghost" aria-label="Quay lại" onClick={goBack}>
           <ArrowLeft />
         </Button>
@@ -354,6 +355,11 @@ function Reader({ bookId }: { bookId: number }) {
               <Type />
             </Button>
           </>
+        )}
+        {book?.status === 'ready' && (
+          <div className="basis-full pt-1">
+            <ModeSwitch bookId={bookId} mode="read" />
+          </div>
         )}
       </header>
       {status ?? (

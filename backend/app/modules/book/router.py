@@ -10,7 +10,7 @@ from app.core.auth import get_current_user
 from app.core.context import UserContext
 from app.core.db import get_session
 from app.core.errors import ok
-from app.modules.book import search, service
+from app.modules.book import digest, search, service
 
 router = APIRouter(prefix="/books", tags=["book"])
 
@@ -58,6 +58,17 @@ class LookupIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     term: str = Field(min_length=1, max_length=200)
     paragraph: int | None = Field(default=None, ge=0)
+
+
+class DigestIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    force: bool = False
+
+
+class DigestReportIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    sentence_id: str = Field(min_length=1, max_length=20)
+    note: str | None = Field(default=None, max_length=1000)
 
 
 class AnnotationPatch(BaseModel):
@@ -148,6 +159,45 @@ def post_lookup_web(
     session: Session = Depends(get_session),
 ) -> dict:
     return ok(search.lookup_web(session, user, book_id, body.term))
+
+
+@router.get("/{book_id}/digest")
+def get_digest(
+    book_id: int, user: UserContext = Depends(get_current_user), session: Session = Depends(get_session)
+) -> dict:
+    """Bài Cốt lõi (QĐ-69)."""
+    return ok(digest.get_digest(session, user, book_id))
+
+
+@router.post("/{book_id}/digest")
+def post_digest(
+    book_id: int,
+    body: DigestIn,
+    user: UserContext = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> dict:
+    return ok(digest.start_digest(session, user, book_id, force=body.force))
+
+
+@router.post("/{book_id}/digest/report")
+def post_digest_report(
+    book_id: int,
+    body: DigestReportIn,
+    user: UserContext = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> dict:
+    digest.report_sentence(session, user, book_id, body.sentence_id, body.note)
+    return ok(None)
+
+
+@router.get("/{book_id}/paragraphs")
+def get_paragraphs(
+    book_id: int,
+    ids: str = Query(max_length=200, pattern=r"^\d+(,\d+)*$"),
+    user: UserContext = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> dict:
+    return ok({"items": digest.paragraphs(session, book_id, [int(x) for x in ids.split(",")])})
 
 
 @router.patch("/{book_id}")

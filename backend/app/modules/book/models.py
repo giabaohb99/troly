@@ -230,3 +230,46 @@ class BookLookup(Base):
     answer: Mapped[str] = mapped_column(Text)
     sources: Mapped[list | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text("now()"))
+
+
+class BookDigest(Base):
+    """Bài Cốt lõi của một sách (QĐ-69): bài luận cô đọng, mỗi câu dẫn về đoạn gốc, đã soát; dùng chung mọi người."""
+
+    __tablename__ = "tab_book_digest"
+    __table_args__ = (
+        CheckConstraint("status IN ('processing', 'ready', 'failed')", name="status"),
+        CheckConstraint(
+            "kind IN ('knowledge', 'history', 'fiction', 'biography', 'collection')", name="kind"
+        ),
+    )
+
+    book_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("tab_book.id", ondelete="CASCADE"), primary_key=True
+    )
+    status: Mapped[str] = mapped_column(Text, server_default="processing")
+    kind: Mapped[str] = mapped_column(Text, server_default="knowledge")
+    # Tiến độ khi đang dựng: {"stage": "notes" | "essay" | "verify", "done": n, "total": n}.
+    progress: Mapped[dict | None] = mapped_column(JSONB)
+    # Bài đã dựng: {"overview": [...], "parts": [...], "cards": [...]} (xem book/digest.py).
+    content: Mapped[dict | None] = mapped_column(JSONB)
+    # Số câu, câu khớp nguồn, câu diễn giải chung, chương đã phủ, tổng chương, phút đọc.
+    stats: Mapped[dict | None] = mapped_column(JSONB)
+    requested_by: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("tab_user.id", ondelete="SET NULL")
+    )
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text("now()"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text("now()"))
+
+
+class BookDigestReport(UserOwnedMixin, Base):
+    """Người đọc báo một câu trong bài Cốt lõi sai, để sửa."""
+
+    __tablename__ = "tab_book_digest_report"
+
+    book_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("tab_book.id", ondelete="CASCADE"), index=True
+    )
+    sentence_id: Mapped[str] = mapped_column(Text)
+    sentence: Mapped[str] = mapped_column(Text)
+    note: Mapped[str | None] = mapped_column(Text)

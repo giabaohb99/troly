@@ -1,5 +1,5 @@
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut, toQuery } from '@/core/api/http-client'
-import type { Annotation, AnnotationInput, Author, BookDetail, BookList, BookProgress, LibraryHit, LookupResult, SearchHit, Section } from '@/modules/book/types/book'
+import type { Annotation, AnnotationInput, Author, BookDetail, BookList, BookProgress, Digest, LibraryHit, LookupResult, SearchHit, Section, SourceParagraph } from '@/modules/book/types/book'
 import { uploadFile } from '@/shared/api/upload-api'
 
 // Kho sách chung (QĐ-65): /books.
@@ -25,6 +25,12 @@ export const searchLibrary = (q: string) => apiGet<{ items: LibraryHit[] }>(`/bo
 export const lookupTerm = (id: number, term: string, paragraph: number | null) => apiPost<LookupResult>(`/books/${id}/lookup`, { term, paragraph })
 export const lookupWeb = (id: number, term: string) =>
   apiPost<{ term: string; explanation: string; sources: { title: string; url: string }[]; cached: boolean }>(`/books/${id}/lookup/web`, { term })
+
+// Cốt lõi (QĐ-69).
+export const getDigest = (id: number) => apiGet<Digest>(`/books/${id}/digest`)
+export const startDigest = (id: number, force = false) => apiPost<Digest>(`/books/${id}/digest`, { force })
+export const reportDigestSentence = (id: number, sentenceId: string, note: string | null) => apiPost<null>(`/books/${id}/digest/report`, { sentence_id: sentenceId, note })
+export const getParagraphs = (id: number, ids: number[]) => apiGet<{ items: SourceParagraph[] }>(`/books/${id}/paragraphs${toQuery({ ids: ids.join(',') })}`).then((r) => r.items)
 
 export const updateBook = (id: number, body: BookPatch) => apiPatch<BookDetail>(`/books/${id}`, body)
 export const deleteBook = (id: number) => apiDelete<{ deleted: number }>(`/books/${id}`)

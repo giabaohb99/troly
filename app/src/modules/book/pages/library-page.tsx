@@ -26,6 +26,7 @@ export function LibraryPage() {
   const qc = useQueryClient()
   const [q, setQ] = useState('')
   const [genre, setGenre] = useState('')
+  const [onlyDigest, setOnlyDigest] = useState(false)
   const [author, setAuthor] = useState<Author | null>(null)
   const [editing, setEditing] = useState<Book | null>(null)
   const [openSeries, setOpenSeries] = useState<SeriesEntry | null>(null)
@@ -61,7 +62,10 @@ export function LibraryPage() {
   })
 
   const data = query.data
-  const entries = data?.entries ?? []
+  // Chip Có cốt lõi (QĐ-69): lọc ngay trên máy, bộ sách tính khi có ít nhất một tập có bài.
+  const hasDigest = (e: LibraryEntry) =>
+    e.type === 'book' ? e.book.digest?.status === 'ready' : e.series.volumes.some((v) => v.digest?.status === 'ready')
+  const entries = (data?.entries ?? []).filter((e) => !onlyDigest || hasDigest(e))
   const pickAuthor = (a: Author) => {
     setAuthor(a)
     setOpenSeries(null)
@@ -104,7 +108,8 @@ export function LibraryPage() {
       )}
       {data && data.genres.length > 0 && (
         <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
-          <Chip active={!genre} label="Tất cả" onClick={() => setGenre('')} />
+          <Chip active={!genre && !onlyDigest} label="Tất cả" onClick={() => (setGenre(''), setOnlyDigest(false))} />
+          <Chip active={onlyDigest} label="Có cốt lõi" onClick={() => setOnlyDigest((v) => !v)} />
           {data.genres.map((g) => (
             <Chip key={g.genre} active={genre === (g.value ?? '')} label={`${g.genre} ${g.count}`} onClick={() => setGenre(g.value ?? '')} disabled={!g.value} />
           ))}
@@ -206,6 +211,8 @@ function Cover({ id, title, busy, series, url }: { id: number; title: string; bu
   )
 }
 
+const openPath = (b: Book) => (!b.progress && b.digest?.status === 'ready' ? `/sach/${b.id}/cot-loi` : `/sach/${b.id}`)
+
 function MetaBadges({ genre, pending, source }: { genre: string | null; pending: boolean; source: Book['meta_source'] }) {
   return (
     <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -305,15 +312,20 @@ function EntryCard({
   const b = entry.book
   return (
     <li className="flex gap-3 rounded-2xl border bg-card p-3">
-      <Link to={`/sach/${b.id}`} className="shrink-0">
+      <Link to={openPath(b)} className="shrink-0">
         <Cover id={b.id} title={b.title} busy={b.status === 'processing'} url={b.cover_url} />
       </Link>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <Link to={`/sach/${b.id}`} className="line-clamp-2 font-semibold">
+        <Link to={openPath(b)} className="line-clamp-2 font-semibold">
           {b.title}
         </Link>
         <AuthorLinks authors={b.authors} onAuthor={onAuthor} />
         <MetaBadges genre={b.genre} pending={b.genre_pending} source={b.meta_source} />
+        {b.digest?.status === 'ready' && (
+          <Link to={`/sach/${b.id}/cot-loi`} className="w-fit rounded-full bg-emerald-500/12 px-2 py-0.5 text-xs text-emerald-800 dark:text-emerald-300">
+            Cốt lõi{b.digest.minutes ? ` · ${b.digest.minutes} phút` : ''}
+          </Link>
+        )}
         {b.status === 'failed' && <span className="text-xs text-destructive">Chưa đọc được chữ trong tệp</span>}
         <Progress book={b} />
       </div>

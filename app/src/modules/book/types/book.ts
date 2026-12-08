@@ -15,6 +15,8 @@ export interface Author {
 export interface Book {
   id: number
   cover_url: string | null
+  // Bài Cốt lõi (QĐ-69): null là chưa có.
+  digest: { status: DigestStatus; minutes: number | null } | null
   title: string
   authors: Author[]
   translator: string | null
@@ -147,4 +149,75 @@ export interface LookupResult {
   enough: boolean
   sources: { section?: string; title?: string; url?: string }[]
   cached: boolean
+}
+
+// Cốt lõi (QĐ-69): bài luận cô đọng, mỗi câu dẫn về đoạn gốc và đã soát.
+export type DigestStatus = 'none' | 'processing' | 'ready' | 'failed'
+export type DigestKind = 'knowledge' | 'history' | 'fiction' | 'biography' | 'collection'
+
+export interface DigestRef {
+  i: number
+  page: number
+  section: number
+}
+
+export interface DigestSentence {
+  id: string
+  text: string
+  refs: DigestRef[]
+  // ok: khớp nguồn; fixed: đã sửa theo nguồn; general: câu nối, diễn giải chung.
+  check: 'ok' | 'fixed' | 'general'
+}
+
+export interface DigestPart {
+  id: string
+  title: string
+  role: 'main' | 'author_view' | 'details' | 'limits' | 'plot' | 'characters'
+  chapters: number[]
+  paragraphs: DigestSentence[][]
+}
+
+export type CardType = 'number' | 'concept' | 'principle' | 'story' | 'warning' | 'character' | 'event' | 'quote'
+
+export interface DigestCard {
+  id: string
+  type: CardType
+  title: string
+  text: string
+  quote: string
+  ref: number
+  page: number
+  section: number
+}
+
+export interface DigestStats {
+  sentences: number
+  verified: number
+  fixed: number
+  general: number
+  dropped: number
+  chapters_total: number
+  chapters_covered: number
+  words: number
+  minutes: number
+  cards: Partial<Record<CardType, number>>
+}
+
+export interface Digest {
+  book_id: number
+  status: DigestStatus
+  kind: DigestKind
+  reading_section: number | null
+  progress?: { stage: 'notes' | 'essay' | 'verify'; done: number; total: number } | null
+  content?: { overview: DigestSentence[]; parts: DigestPart[]; cards: DigestCard[] } | null
+  stats?: DigestStats | null
+  error?: string | null
+}
+
+export interface SourceParagraph {
+  i: number
+  page: number
+  section: number
+  section_title: string
+  text: string
 }

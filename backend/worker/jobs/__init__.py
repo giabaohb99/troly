@@ -28,6 +28,7 @@ def build_jobs() -> list[Job]:
     if book_jobs is not None:
         queue.HANDLERS["book_process"] = book_jobs.run_process
         queue.HANDLERS["book_summary"] = book_jobs.run_summary
+        queue.HANDLERS["book_digest"] = book_jobs.run_digest
 
     zalo_jobs = None
     if feature_enabled("zalo"):  # QĐ-52 sau cờ FEATURE_ZALO_BRIDGE

@@ -12,3 +12,9 @@ def run_process(session, job) -> dict:
 
 def run_summary(session, job) -> dict:
     return service.summarize_book(session, int(job.payload["book_id"]), job.user_id)
+
+
+def run_digest(session, job) -> dict:
+    from app.modules.book import digest
+
+    return digest.run_stage(session, int(job.payload["book_id"]), job.payload.get("stage", "notes"))

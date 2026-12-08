@@ -42,6 +42,7 @@ const TripPage = lazyPage(() => import('@/modules/trip/pages/trip-page').then((m
 const AccountsPage = lazyPage(() => import('@/modules/setting/pages/accounts-page').then((m) => m.AccountsPage))
 const ReportPage = lazyPage(() => import('@/modules/report/pages/report-page').then((m) => m.ReportPage))
 const LibraryPage = lazyPage(() => import('@/modules/book/pages/library-page').then((m) => m.LibraryPage))
+const DigestPage = lazyPage(() => import('@/modules/book/pages/digest-page').then((m) => m.DigestPage))
 const ReaderPage = lazyPage(() => import('@/modules/book/pages/reader-page').then((m) => m.ReaderPage))
 const GymPage = lazyPage(() => import('@/modules/gym/pages/gym-page').then((m) => m.GymPage))
 const StockPage = lazyPage(() => import('@/modules/stock/pages/stock-page').then((m) => m.StockPage))
@@ -111,6 +112,16 @@ export function App() {
                   <Suspense fallback={null}>
                     <ErrorBoundary>
                       <ReaderPage />
+                    </ErrorBoundary>
+                  </Suspense>
+                }
+              />
+              <Route
+                path="sach/:bookId/cot-loi"
+                element={
+                  <Suspense fallback={null}>
+                    <ErrorBoundary>
+                      <DigestPage />
                     </ErrorBoundary>
                   </Suspense>
                 }

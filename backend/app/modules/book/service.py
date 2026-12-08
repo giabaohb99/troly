@@ -258,10 +258,17 @@ def _serialize_many(session: Session, user: UserContext, books: list[Book]) -> l
     progress = _progress_of(session, user.user_id, ids)
     notes = _note_counts(session, user.user_id, ids)
     covers = _cover_urls(session, books)
-    return [
-        serialize(b, user, authors[b.id], progress.get(b.id), notes.get(b.id, 0), covers.get(b.cover_file_id))
-        for b in books
-    ]
+    from app.modules.book.digest import digest_summaries
+
+    digests = digest_summaries(session, ids)
+    out = []
+    for b in books:
+        item = serialize(
+            b, user, authors[b.id], progress.get(b.id), notes.get(b.id, 0), covers.get(b.cover_file_id)
+        )
+        item["digest"] = digests.get(b.id)
+        out.append(item)
+    return out
 
 
 def _cover_urls(session: Session, books: list[Book]) -> dict[int, str]:
