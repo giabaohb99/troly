@@ -373,6 +373,28 @@ def test_alert_without_price_on_board_is_skipped(db, user, feed, frozen_clock):
     assert _row(db, alert["id"]).status == "active" and _reports(db, user) == []
 
 
+@pytest.mark.parametrize("age", [None, -10, 180, 86_400])
+def test_alert_ignores_unverified_prices_until_a_fresh_match_arrives(db, user, feed, frozen_clock, age):
+    now = frozen_clock.timestamp()
+    feed["price_times"]["FPT"] = None if age is None else now - age
+    stop = _alert(db, user, price_vnd=118000)
+    trail = _alert(db, user, "trailing", start_price_vnd=120000, trail_pct=5)
+    assert trail["peak_price_vnd"] is None
+
+    set_price(feed, "FPT", 135000.0)
+    assert _check(db, user, feed) == {"checked": 0, "triggered": 0}
+    assert _row(db, trail["id"]).peak_price_vnd is None
+    set_price(feed, "FPT", 117000.0)
+    assert _check(db, user, feed) == {"checked": 0, "triggered": 0}
+    assert _row(db, stop["id"]).status == "active" and _reports(db, user) == []
+
+    feed["price_times"]["FPT"] = now - 120
+    client.clear_cache()
+    assert _check(db, user, feed) == {"checked": 2, "triggered": 1}
+    assert _row(db, stop["id"]).triggered_price_vnd == 117000
+    assert len(_reports(db, user)) == 1
+
+
 def test_alert_report_shares_stock_conversation_with_signals(db, user, feed, frozen_clock):
     service.sync_signals(db, user)
     feed["trades"] = [feed_trade(1)]

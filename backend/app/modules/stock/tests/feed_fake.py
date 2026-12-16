@@ -161,7 +161,9 @@ CRYPTO_OVERVIEW = {
 @pytest.fixture
 def feed(monkeypatch):
     """Trạng thái cổng giả: đổi `status` để giả cổng hỏng, thêm vào `trades` để giả bot vừa đặt lệnh."""
-    state: dict = {"status": 200, "trades": [], "calls": [], "ignore_cursor": False, "prices": {}}
+    state: dict = {
+        "status": 200, "trades": [], "calls": [], "ignore_cursor": False, "prices": {}, "price_times": {}
+    }
 
     def handle(request: httpx.Request) -> httpx.Response:
         state["calls"].append(request)
@@ -173,8 +175,13 @@ def feed(monkeypatch):
         if path.endswith("/crypto/overview"):
             return httpx.Response(200, json=CRYPTO_OVERVIEW)
         if path.endswith("/overview"):
+            now = clock.now().timestamp()
             board = [
-                {**row, "price": state["prices"].get(row["symbol"], row["price"])}
+                {
+                    **row,
+                    "price": state["prices"].get(row["symbol"], row["price"]),
+                    "price_at": state["price_times"].get(row["symbol"], now),
+                }
                 for row in OVERVIEW["board"]
             ]
             return httpx.Response(200, json={**OVERVIEW, "board": board})

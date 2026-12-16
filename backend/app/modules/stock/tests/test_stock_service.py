@@ -1,11 +1,20 @@
 """Luật sổ thật của Chứng khoán: phí mặc định, bán quá số giữ, giá vốn bình quân, tiền mặt, danh mục, mốc bán."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from threading import Event
+from time import monotonic, sleep
+from uuid import uuid4
 
 import pytest
+from sqlalchemy import func, select, text
 
+from app.ai.schemas import ToolContext
+from app.core.context import UserContext
+from app.core.db import open_session
 from app.core.errors import ConflictError, NotFoundError, ValidationError
-from app.modules.stock import service
+from app.core.models import User
+from app.modules.stock import service, tools
 from app.modules.stock.models import StockSignal
 from app.modules.stock.tests.feed_fake import GUARD, NOW, OVERVIEW
 
@@ -48,6 +57,72 @@ def test_default_fee_buy_and_sell_rounds_to_dong():
     assert service.default_fee("sell", 19, 156981) == 7457  # 0,25%: phí 0,15% cộng thuế 0,1%
     assert service.default_fee("buy", 100, 100000) == 15000
     assert service.default_fee("sell", 1, 100) == 0
+
+
+@pytest.mark.parametrize("skip_first", [False, True], ids=["concurrent-sells", "chat-skip-then-sell"])
+def test_manual_and_signal_sells_share_the_same_account_lock(migrated, frozen_clock, skip_first):
+    # Independent transactions must see the same committed starting position.
+    with open_session() as seed, seed.begin():
+        owner = User(name="Stock ledger test", username=f"stock_{uuid4().hex}", password_hash="!", role="owner")
+        seed.add(owner)
+        seed.flush()
+        user = UserContext(user_id=owner.id, timezone="Asia/Ho_Chi_Minh")
+        _trade(seed, user, "buy", 100, 100000)
+        signal_id = _signal(seed, user, symbol="FPT", side="sell").id
+
+    started = Event()
+    worker_pid = None
+
+    def follow_sell():
+        nonlocal worker_pid
+        with open_session() as second, second.begin():
+            second.execute(text("SET LOCAL lock_timeout = '10s'"))
+            worker_pid = second.scalar(select(func.pg_backend_pid()))
+            started.set()
+            return service.follow_signal(second, user, signal_id, {"shares": 60, "price_vnd": 101000})
+
+    try:
+        with ThreadPoolExecutor(max_workers=1) as pool, open_session() as first:
+            with first.begin():
+                first.execute(text("SET LOCAL lock_timeout = '10s'"))
+                ctx = ToolContext(session=first, user=user, conversation_id=None, now=frozen_clock)
+                if skip_first:
+                    # Chat releases each tool's savepoint and commits only after the whole batch.
+                    with first.begin_nested():
+                        tools.run_decide_signal(
+                            ctx,
+                            tools.DecideSignalInput(
+                                signal_id=signal_id, decision="skipped", shares=None, price_vnd=None,
+                                fee_vnd=None, traded_at=None, note=None, create_alerts=None,
+                            ),
+                        )
+                else:
+                    _trade(first, user, "sell", 60, 101000)
+                competing = pool.submit(follow_sell)
+                assert started.wait(timeout=5)
+                deadline = monotonic() + 5
+                while not first.scalar(select(func.pg_blocking_pids(worker_pid))):
+                    assert not competing.done(), "Second sale completed before the first transaction committed"
+                    assert monotonic() < deadline, "Second sale did not wait for the account lock"
+                    sleep(0.02)
+                if skip_first:
+                    with first.begin_nested():
+                        tools.run_record_trade(
+                            ctx,
+                            tools.RecordTradeInput(
+                                symbol="FPT", side="sell", shares=60, price_vnd=101000,
+                                fee_vnd=None, traded_at=None, note=None,
+                            ),
+                        )
+
+            error, message = (ConflictError, "bỏ qua") if skip_first else (ValidationError, "40")
+            with pytest.raises(error, match=message):
+                competing.result(timeout=5)
+            assert service.held_shares(first, user.user_id) == {"FPT": 40}
+            assert service.get_signal(first, user, signal_id)["status"] == ("skipped" if skip_first else "new")
+    finally:
+        with open_session() as cleanup, cleanup.begin():
+            cleanup.delete(cleanup.get(User, user.user_id))
 
 
 def test_trade_uses_default_fee_unless_given(db, user, frozen_clock):

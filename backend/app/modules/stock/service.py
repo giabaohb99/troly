@@ -31,6 +31,7 @@ from app.ai import actions as act
 from app.core import clock
 from app.core.context import UserContext
 from app.core.errors import ConflictError, NotFoundError, ValidationError
+from app.core.models import User
 from app.integrations.stock_feed import client
 from app.modules.chat import service as chat_service
 from app.modules.setting import service as setting_service
@@ -66,6 +67,7 @@ ALERT_STATUSES = ("active", "triggered", "cancelled")
 ALERT_LABEL = {"stop_loss": "dừng lỗ", "take_profit": "chốt lời", "trailing": "bám đỉnh"}
 ALERT_MODEL = "Mốc canh giá chứng khoán"
 TRAIL_PCT_MIN, TRAIL_PCT_MAX = 1, 50
+ALERT_PRICE_MAX_AGE_SECONDS = 180
 # Câu nhắc đi kèm mọi chỗ nói về mốc canh giá.
 ALERT_NOTICE = (
     "Trợ lý chỉ báo khi giá chạm mốc, không tự bán. Muốn tự động bán thì đặt lệnh điều kiện trên app công ty "
@@ -222,6 +224,12 @@ def _clean_time(value: datetime | None, field: str, now: datetime) -> datetime:
     return value
 
 
+def _lock_stock_account(session: Session, user_id: int) -> None:
+    """Take the account lock before touching trades, signals or alerts in a tool batch."""
+    # FOR NO KEY UPDATE permits concurrent FK references to the user from other modules.
+    session.scalar(select(User.id).where(User.id == user_id).with_for_update(key_share=True))
+
+
 def _insert_trade(session: Session, user_id: int, data: dict, signal_id: int | None = None) -> StockTrade:
     symbol = normalize_symbol(data.get("symbol") or "")
     side = data.get("side")
@@ -270,6 +278,7 @@ def _insert_trade(session: Session, user_id: int, data: dict, signal_id: int | N
 
 def create_trade(session: Session, user: UserContext, data: dict) -> dict:
     """`data`: symbol, side, shares, price_vnd, fee_vnd (bỏ trống thì tính mặc định), traded_at, note."""
+    _lock_stock_account(session, user.user_id)
     return serialize_trade(_insert_trade(session, user.user_id, data))
 
 
@@ -284,6 +293,7 @@ def list_trades(
 
 
 def delete_trade(session: Session, user: UserContext, trade_id: int) -> int:
+    _lock_stock_account(session, user.user_id)
     trade = session.scalar(
         select(StockTrade).where(StockTrade.id == trade_id, StockTrade.user_id == user.user_id)
     )
@@ -442,10 +452,9 @@ def get_portfolio(session: Session, user: UserContext) -> dict:
 
 
 def current_price(symbol: str) -> int | None:
-    """Giá hiện tại của một mã trên bảng của cổng; cổng hỏng hoặc mã ngoài rổ thì None."""
+    """Giá khớp còn mới dùng để xem trước mốc canh giá."""
     row = _board_index(_board_or_none()).get(symbol) or {}
-    price = to_int(row.get("price"))
-    return price if price and price > 0 else None
+    return _fresh_alert_price(row, clock.now().timestamp())
 
 
 # ---------- Tín hiệu ----------
@@ -555,6 +564,7 @@ def follow_signal(session: Session, user: UserContext, signal_id: int, data: dic
 
     Tín hiệu mua có `guard` và `create_alerts` bật: đặt luôn ba mốc canh giá theo luật giữ hàng của bot, tính
     trên giá khớp thật của người dùng (dừng lỗ, chốt lời, bám đỉnh), thay mốc đang có cùng loại của mã."""
+    _lock_stock_account(session, user.user_id)
     signal = _open_signal(session, user.user_id, signal_id)
     create_alerts = data.get("create_alerts", True) is not False
     trade_data = {k: v for k, v in data.items() if k != "create_alerts"}
@@ -577,6 +587,7 @@ def follow_signal(session: Session, user: UserContext, signal_id: int, data: dic
 
 
 def skip_signal(session: Session, user: UserContext, signal_id: int) -> dict:
+    _lock_stock_account(session, user.user_id)
     signal = _open_signal(session, user.user_id, signal_id)
     signal.status, signal.decided_at = "skipped", clock.now()
     session.flush()
@@ -586,9 +597,21 @@ def skip_signal(session: Session, user: UserContext, signal_id: int) -> dict:
 def expire_old_signals(session: Session, now: datetime | None = None) -> int:
     """Tín hiệu còn `new` quá SIGNAL_EXPIRE_DAYS ngày thì chuyển `expired` (mọi người dùng)."""
     now = now or clock.now()
+    expired = (StockSignal.status == "new", StockSignal.traded_at < now - timedelta(days=SIGNAL_EXPIRE_DAYS))
+    # Account first, as in the tool paths. A busy account can wait until the next sweep.
+    user_ids = list(
+        session.scalars(
+            select(User.id)
+            .where(User.id.in_(select(StockSignal.user_id).where(*expired)))
+            .order_by(User.id)
+            .with_for_update(key_share=True, skip_locked=True)
+        )
+    )
+    if not user_ids:
+        return 0
     result = session.execute(
         update(StockSignal)
-        .where(StockSignal.status == "new", StockSignal.traded_at < now - timedelta(days=SIGNAL_EXPIRE_DAYS))
+        .where(StockSignal.user_id.in_(user_ids), *expired)
         .values(status="expired")
     )
     return result.rowcount or 0
@@ -836,6 +859,18 @@ def _trail_pct_ok(value) -> bool:
     )
 
 
+def _fresh_alert_price(row: dict, now: float) -> int | None:
+    price_at = row.get("price_at")
+    if isinstance(price_at, bool) or not isinstance(price_at, int | float):
+        return None
+    if not 0 <= now - price_at < ALERT_PRICE_MAX_AGE_SECONDS:
+        return None
+    price = row.get("price")
+    if isinstance(price, bool) or not isinstance(price, int | float) or not 0 < price <= MAX_PRICE_VND:
+        return None
+    return _round(price) or None
+
+
 def create_alert(session: Session, user: UserContext, data: dict) -> dict:
     """Người dùng đặt một mốc canh giá. `data`: symbol, kind, price_vnd (dừng lỗ, chốt lời), start_price_vnd và
     trail_pct (bám đỉnh), note. Mã phải thuộc rổ của cổng số liệu (không thì không có giá để canh); đặt được cả
@@ -866,9 +901,9 @@ def create_alert(session: Session, user: UserContext, data: dict) -> dict:
             f"Mã {symbol} không thuộc rổ cổ phiếu của cổng số liệu nên không có giá để canh.",
             fields={"symbol": "Mã không thuộc rổ cổ phiếu đang theo dõi."},
         )
+    _lock_stock_account(session, user.user_id)
     if kind == "trailing":
-        price = to_int(row.get("price"))
-        values["peak_price_vnd"] = price if price and price > 0 else None  # đỉnh tính từ lúc đặt mốc
+        values["peak_price_vnd"] = _fresh_alert_price(row, clock.now().timestamp())
     return serialize_alert(_put_alert(session, user.user_id, symbol, kind, **values))
 
 
@@ -922,6 +957,7 @@ def get_alert(session: Session, user: UserContext, alert_id: int) -> dict:
 
 def delete_alert(session: Session, user: UserContext, alert_id: int) -> int:
     """Xóa hẳn một mốc. Với mốc đang canh đây là hủy; mốc đã chạm hoặc đã hủy thì là xóa khỏi lịch sử."""
+    _lock_stock_account(session, user.user_id)
     alert = _get_alert(session, user.user_id, alert_id)
     session.delete(alert)
     session.flush()
@@ -1003,6 +1039,7 @@ def check_alerts(session: Session, user: UserContext, board: list[dict]) -> dict
     thì thành `triggered` (ghi lúc chạm, giá lúc chạm) và báo một tin vào phiên Chứng khoán. Mốc đã chạm không
     còn `active` nên không báo lặp; mã không có giá trên bảng thì bỏ qua. Người gọi commit.
     Trả `{checked, triggered}`."""
+    _lock_stock_account(session, user.user_id)
     index = _board_index(board)
     alerts = list(
         session.scalars(
@@ -1015,11 +1052,12 @@ def check_alerts(session: Session, user: UserContext, board: list[dict]) -> dict
     )
     positions: dict[str, Position] | None = None
     now = clock.now()
+    now_ts = now.timestamp()
     checked = triggered = 0
     for alert in alerts:
         row = index.get(alert.symbol) or {}
-        price = to_int(row.get("price"))
-        if price is None or price <= 0:
+        price = _fresh_alert_price(row, now_ts)
+        if price is None:
             continue
         checked += 1
         if not apply_price(alert, price):
