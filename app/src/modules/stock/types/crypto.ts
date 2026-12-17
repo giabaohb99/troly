@@ -13,6 +13,7 @@ export interface CryptoGuard {
 }
 
 export interface CryptoPosition {
+  quantity?: number | null
   symbol: string
   // Địa chỉ token trên Solana, dùng để mở trang biểu đồ ngoài.
   mint: string | null
@@ -26,6 +27,7 @@ export interface CryptoPosition {
 }
 
 export interface CryptoBot {
+  exit_only?: boolean
   id: string
   name: string
   description: string
@@ -66,6 +68,10 @@ export interface LiveItem {
 }
 
 export interface CryptoTrade {
+  quantity?: number | null
+  price?: number | null
+  fee?: number | null
+  friction?: number | null
   id: number
   ts: TimeValue
   bot: string

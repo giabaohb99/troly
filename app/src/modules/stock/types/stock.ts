@@ -41,7 +41,23 @@ export interface EquityPoint {
   pct: number | null
 }
 
+export interface BotReceipt {
+  id: number
+  ts: TimeValue
+  symbol: string
+  side: 'buy' | 'sell'
+  shares: number | null
+  price: number | null
+  gross: number | null
+  fee: number | null
+  tax: number | null
+  costs: number | null
+  amount: number
+}
+
 export interface Bot {
+  exit_only?: boolean
+  receipts?: BotReceipt[]
   id: string
   name: string
   description: string

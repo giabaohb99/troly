@@ -66,6 +66,7 @@ export function EquityPanel({ lines }: { lines: ChartLine[] }) {
 }
 
 export interface SummaryBot {
+  exit_only?: boolean
   id: string
   name: string
   paused: boolean
@@ -94,7 +95,9 @@ interface BotsTableProps<T extends SummaryBot> {
 // Bảng Các bot: xếp theo phần trăm lời lỗ giảm dần; bấm một dòng để xem bot đó đang giữ gì.
 export function BotsTable<T extends SummaryBot>({ bots, money, note, action, extraColumns = [], mobileExtra, renderOpen }: BotsTableProps<T>) {
   const [open, setOpen] = useState<string | null>(null)
-  const sorted = useMemo(() => sortBotsByPnl(bots), [bots])
+  const [showOld, setShowOld] = useState(false)
+  const retired = bots.filter((bot) => bot.exit_only).length
+  const sorted = useMemo(() => sortBotsByPnl(bots).filter((bot) => showOld || !bot.exit_only), [bots, showOld])
   // Lưới cột chỉ có hiệu lực ở màn rộng (lg:grid); điện thoại xếp khối nên kiểu này không ảnh hưởng.
   const grid = { gridTemplateColumns: `minmax(0,2.2fr) repeat(${5 + extraColumns.length}, minmax(0,1fr)) 1.5rem` }
   const gridClass = 'lg:grid lg:items-center lg:gap-3'
@@ -126,6 +129,7 @@ export function BotsTable<T extends SummaryBot>({ bots, money, note, action, ext
               const badges = (
                 <>
                   {bot.uses_claude && <Badge variant="secondary">Có Claude</Badge>}
+                  {bot.exit_only && !bot.paused && <Badge variant="outline">Chỉ canh bán</Badge>}
                   {bot.paused && <Badge variant="outline">Tạm dừng</Badge>}
                 </>
               )
@@ -177,6 +181,11 @@ export function BotsTable<T extends SummaryBot>({ bots, money, note, action, ext
               )
             })}
           </ul>
+          {retired > 0 && (
+            <button type="button" aria-expanded={showOld} className="w-full border-t py-3 text-sm font-medium text-primary" onClick={() => setShowOld(!showOld)}>
+              {showOld ? 'Thu gọn' : 'Xem'} {retired} bot ngừng mua · {bots.filter((bot) => bot.exit_only).reduce((n, bot) => n + bot.positions.length, 0)} vị thế còn giữ
+            </button>
+          )}
         </div>
       )}
     </Panel>

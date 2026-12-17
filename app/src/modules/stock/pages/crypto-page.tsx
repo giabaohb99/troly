@@ -91,6 +91,7 @@ function CryptoPositions({ bot }: { bot: CryptoBot }) {
                     {position.took_profit && <Badge variant="secondary">Đã chốt nửa</Badge>}
                   </p>
                   <p className="text-xs text-muted-foreground tabular-nums">
+                    {position.quantity != null && <>{position.quantity.toLocaleString('vi-VN', { maximumSignificantDigits: 9 })} {position.symbol} · </>}
                     Giữ {formatHeldFor(position.opened_at, now)} · vốn {formatUsd(position.cost_usd)}
                   </p>
                 </div>
@@ -114,12 +115,12 @@ function CryptoPositions({ bot }: { bot: CryptoBot }) {
 const claudeUsage = (bot: CryptoBot) => (bot.uses_claude && typeof bot.claude_calls_today === 'number' ? `${bot.claude_calls_today}/${bot.claude_max_per_day ?? EMPTY}` : null)
 
 function CryptoBoard({ data, updatedAt }: { data: CryptoOverview; updatedAt: number }) {
-  const lines = useMemo(() => buildChartLines(data.bots, null, VN_OFFSET_SEC), [data.bots])
+  const lines = useMemo(() => buildChartLines(data.bots.filter((bot) => !bot.exit_only), null, VN_OFFSET_SEC), [data.bots])
   const botNames = useMemo(() => data.bots.map((bot) => bot.name), [data.bots])
   return (
     <>
       <StatusStrip data={data} updatedAt={updatedAt} />
-      <TotalsPanel title="Tổng các bot (USD)" totals={resolveTotals(data)} money={USD} holdingsLabel="Coin đang giữ" />
+      <TotalsPanel title="Tổng các bot (USD)" note={data.bots.some((bot) => bot.exit_only) ? "Gồm cả vốn của bot ngừng mua. Biểu đồ chỉ hiện nhóm được mở lệnh mới." : undefined} totals={resolveTotals(data)} money={USD} holdingsLabel="Coin đang giữ" />
       <EquityPanel lines={lines} />
       <BotsTable
         bots={data.bots}

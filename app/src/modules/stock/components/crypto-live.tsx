@@ -116,6 +116,9 @@ export function RecentTrades({ trades }: { trades: CryptoTrade[] | null | undefi
                   </span>
                 </div>
                 <p className="text-xs text-muted-foreground">
+                  {trade.quantity != null && <span className="block tabular-nums">{trade.quantity.toLocaleString('vi-VN', { maximumSignificantDigits: 9 })} {trade.symbol} {trade.price != null && <>× {trade.price.toLocaleString('vi-VN', { maximumSignificantDigits: 8 })} USD</>}</span>}
+                  {trade.fee != null ? <span className="block">Phí {formatUsd(trade.fee)} · {isBuy ? 'Tổng chi' : 'Thực nhận'} {formatUsd(trade.amount)}</span> :
+                    <span className="block">{trade.friction != null ? `Phí và trượt giá ước tính ${formatUsd(trade.friction)}` : 'Chưa ghi riêng phí'}</span>}
                   <span className="tabular-nums">{formatDateTime(trade.ts)}</span> · {trade.bot}
                   {trade.reason ? ` · ${trade.reason}` : ''}
                 </p>

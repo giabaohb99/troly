@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { BellRing, ChevronRight, Radio, Wallet } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { BotsTable, EquityPanel, TotalsPanel, type Money } from '@/modules/stock/components/bot-summary'
+import { Receipts } from '@/modules/stock/components/receipts'
 import { Panel, Stat } from '@/modules/stock/components/stock-ui'
 import type { Bot, Overview } from '@/modules/stock/types/stock'
 import { buildChartLines, isAwaitingSettlement, isPortfolioEmpty, mergePositions, resolveTotals } from '@/modules/stock/utils/overview'
@@ -51,7 +52,7 @@ function BotPositions({ bot }: { bot: Bot }) {
               {position.symbol}
             </Link>
             <p className="text-xs text-muted-foreground tabular-nums">
-              {formatShares(position.shares)} cổ, giá vốn {formatPrice(position.avg_price)}, giá hiện tại {formatPrice(position.price)}
+              {formatShares(position.shares)} cổ · Tổng vốn {formatDong(position.cost_usd)} · Giá vốn {formatPrice(position.avg_price)}, giá hiện tại {formatPrice(position.price)}
             </p>
             {isAwaitingSettlement(position.sellable_at, now) && <p className="text-xs text-muted-foreground">Hàng về {formatDateTime(position.sellable_at)}</p>}
           </div>
@@ -149,17 +150,18 @@ function MyPortfolio({ data, onOpen }: { data: Overview; onOpen: (tab: OverviewT
 // Thẻ Tổng quan: bức tranh chung của các bot giả lập (tổng tài sản, biến thiên, từng bot, mã đang giữ) và khối nhỏ sổ thật.
 export function OverviewTab({ data, onOpen }: { data: Overview; onOpen: (tab: OverviewTarget) => void }) {
   const universe = data.session?.universe
-  const lines = useMemo(() => buildChartLines(data.bots, data.benchmark, VN_OFFSET_SEC), [data.bots, data.benchmark])
+  const lines = useMemo(() => buildChartLines(data.bots.filter((bot) => !bot.exit_only), data.benchmark, VN_OFFSET_SEC), [data.bots, data.benchmark])
   return (
     <div className="flex flex-col gap-3">
       <QuickLinks signals={data.new_signals ?? 0} alerts={data.active_alerts ?? 0} onOpen={onOpen} />
       <TotalsPanel
         title="Tổng các bot"
-        note={universe ? `Đang theo dõi ${universe} mã.` : undefined}
+        note={data.bots.some((bot) => bot.exit_only) ? "Gồm cả vốn của bot ngừng mua. Biểu đồ chỉ hiện nhóm được mở lệnh mới." : universe ? `Đang theo dõi ${universe} mã.` : undefined}
         totals={resolveTotals(data)}
         money={DONG}
         holdingsLabel="Cổ phiếu đang giữ"
       />
+      <Receipts bots={data.bots} />
       <EquityPanel lines={lines} />
       <BotsTable
         bots={data.bots}

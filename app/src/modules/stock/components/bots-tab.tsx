@@ -1,5 +1,6 @@
 import { FlaskConical } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { Receipts } from '@/modules/stock/components/receipts'
 import { Panel, Stat } from '@/modules/stock/components/stock-ui'
 import type { Bot } from '@/modules/stock/types/stock'
 import { guardLines } from '@/modules/stock/utils/levels'
@@ -35,7 +36,7 @@ function BotCard({ bot }: { bot: Bot }) {
                 <Link to={`/chung-khoan/${position.symbol}`} className="flex min-h-12 items-center gap-3 py-1.5 text-sm">
                   <span className="w-12 shrink-0 font-bold">{position.symbol}</span>
                   <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-                    {formatShares(position.shares)} cổ phiếu, giá vốn {formatPrice(position.avg_price)}
+                    {formatShares(position.shares)} cổ phiếu · Tổng vốn {formatDong(position.cost_usd)} · Giá vốn {formatPrice(position.avg_price)}
                     {position.sellable_at ? `, hàng về ${formatDate(position.sellable_at).slice(0, 5)}` : ''}
                   </span>
                   <span className="shrink-0 text-right tabular-nums">
@@ -58,6 +59,7 @@ function BotCard({ bot }: { bot: Bot }) {
           </ul>
         </div>
       )}
+      <Receipts bots={[bot]} compact />
     </Panel>
   )
 }
@@ -74,9 +76,17 @@ export function BotsTab({ bots }: { bots: Bot[] }) {
         <EmptyState icon={FlaskConical} text="Chưa có bot nào đang chạy." />
       ) : (
         <div className="grid items-start gap-3 lg:grid-cols-2">
-          {bots.map((bot) => (
+          {bots.filter((bot) => !bot.exit_only).map((bot) => (
             <BotCard key={bot.id} bot={bot} />
           ))}
+          {bots.some((bot) => bot.exit_only) && (
+            <details className="lg:col-span-2">
+              <summary className="cursor-pointer py-3 text-sm font-semibold">Bot ngừng mua và lịch sử lệnh</summary>
+              <div className="grid gap-3 lg:grid-cols-2">
+                {bots.filter((bot) => bot.exit_only).map((bot) => <BotCard key={bot.id} bot={bot} />)}
+              </div>
+            </details>
+          )}
         </div>
       )}
     </div>
