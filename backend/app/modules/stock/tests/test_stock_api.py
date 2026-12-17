@@ -345,3 +345,17 @@ def test_crypto_overview_passes_the_feed_through_and_survives_a_dead_feed(auth_c
     feed["status"] = 500
     down = _data(auth_client.get(f"{BASE}/crypto/overview"))
     assert down["status"] == "error" and down["data"] is None and "không trả lời" in down["message"]
+
+
+def test_overviews_preserve_paper_execution_costs(auth_client, feed, monkeypatch):
+    from app.modules.stock.tests.feed_fake import CRYPTO_OVERVIEW, OVERVIEW
+
+    receipt = {"shares": 200, "price": 12050, "fee": 3615, "tax": 0, "amount": 2413615}
+    monkeypatch.setitem(OVERVIEW["bots"][0], "receipts", [receipt])
+    monkeypatch.setitem(OVERVIEW["bots"][0], "exit_only", True)
+    coin = {"quantity": 3.25, "price": 2.5, "fee": 0.02, "friction": 0.05}
+    monkeypatch.setitem(CRYPTO_OVERVIEW, "trades", [coin])
+
+    stock = _data(auth_client.get(f"{BASE}/overview"))["data"]["bots"][0]
+    assert stock["exit_only"] is True and stock["receipts"] == [receipt]
+    assert _data(auth_client.get(f"{BASE}/crypto/overview"))["data"]["trades"] == [coin]

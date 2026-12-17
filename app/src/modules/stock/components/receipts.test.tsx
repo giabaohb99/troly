@@ -20,3 +20,10 @@ it('keeps combined costs for historical sales and expands recent orders', () => 
   expect(screen.getByText(/Phí và thuế 6.025 đ/)).toBeTruthy()
   expect(screen.getByText('Thực nhận 2.403.975 đ')).toBeTruthy()
 })
+
+it('shows separate fees and tax for new paper sales', () => {
+  const sale = { ...buy, side: 'sell', tax: 2410, costs: 6025, amount: 2403975 }
+  render(<Receipts bots={[{ name: 'Bot', receipts: [sale] } as Bot]} />)
+  expect(screen.getByText(/Phí 3.615 đ · Thuế 2.410 đ/)).toBeTruthy()
+  expect(screen.getByText('Thực nhận 2.403.975 đ')).toBeTruthy()
+})
