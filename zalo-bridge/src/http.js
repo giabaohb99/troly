@@ -60,7 +60,11 @@ export function createApp({ service, queue, token }) {
     const url = new URL(req.url, 'http://bridge')
     try {
       if (req.method === 'GET' && url.pathname === '/health') {
-        return send(res, 200, ok({ status: 'ok', login_state: service.state, listener: service.listenerUp, queue_size: queue.size }))
+        const downSince = service.status().listener_down_since
+        return send(res, 200, ok({
+          status: 'ok', login_state: service.state, listener: service.listenerUp, queue_size: queue.size,
+          ...(downSince ? { listener_down_since: downSince } : {}),
+        }))
       }
       if (!tokenMatches(req.headers.authorization, token)) {
         return send(res, 401, fail('UNAUTHORIZED', 'Sai khóa nội bộ.'))

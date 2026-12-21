@@ -97,6 +97,38 @@ test('khởi động có phiên đã lưu thì tự đăng nhập; bị đá th�
   await assert.rejects(() => stat(path.join(s.dir, 'session.enc')))
 })
 
+test('listener rớt mạng thì tự nối lại; nối hỏng thì chờ lâu dần và báo thời điểm rớt', async (t) => {
+  const s = await setup({ withSession: true })
+  t.after(() => s.server.close())
+  await s.service.init()
+  const l = s.control.api.listener
+  assert.equal(l.started, 1)
+
+  // Rớt mạng thường (1006): vẫn đăng nhập, tự start lại, nối được thì hết báo rớt.
+  l.emit('closed', 1006, '')
+  assert.equal(s.service.state, 'logged_in')
+  assert.equal(s.service.listenerUp, false)
+  assert.ok(s.service.status().listener_down_since)
+  await new Promise((r) => setImmediate(r))
+  assert.equal(l.started, 2)
+  assert.equal(s.service.listenerUp, true)
+  assert.equal(s.service.status().listener_down_since, undefined)
+
+  // Nối lại hỏng 2 lần: lần 1 chờ 30 giây, lần 2 chờ 60 giây (chạy ngay trong bài kiểm),
+  // lần 3 chờ 120 giây (không chạy trong bài kiểm) nên vẫn rớt và health báo listener tắt.
+  l.failStarts = 2
+  l.emit('closed', 1006, '')
+  for (let i = 0; i < 5; i += 1) await new Promise((r) => setImmediate(r))
+  assert.equal(l.started, 4)
+  assert.equal(s.service.listenerUp, false)
+  const h = await (await s.call('GET', '/health', null, false)).json()
+  assert.equal(h.data.listener, false)
+  assert.ok(h.data.listener_down_since)
+  const st = await (await s.call('GET', '/login/status')).json()
+  assert.equal(st.data.listener, false)
+  assert.ok(st.data.listener_down_since)
+})
+
 test('gửi tin, tệp đính kèm, sticker; chặn địa chỉ tệp lạ; danh sách hội thoại', async (t) => {
   const s = await setup({ withSession: true })
   t.after(() => s.server.close())

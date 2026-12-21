@@ -80,6 +80,7 @@ def build_jobs() -> list[Job]:
     if zalo_jobs is not None:
         # Ảnh, video, tệp của tin Zalo về R2 ngay (link CDN Zalo hết hạn sau vài giờ).
         jobs.append(Job("fetch_zalo_media", 7009, None, zalo_jobs.fetch_media_due))
+        jobs.append(Job("watch_zalo_listener", 7010, Every(timedelta(minutes=10)), zalo_jobs.watch_listener))
     if feature_enabled("stock"):  # sau cờ FEATURE_STOCK
         from app.modules.stock import jobs as stock_jobs
 

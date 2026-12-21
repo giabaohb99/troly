@@ -9,6 +9,8 @@ import { SendLimiter } from './send-limiter.js'
 
 const QR_TTL_MS = 100_000
 const KICK_RETRY_MS = 10 * 60_000
+// Listener rớt (zca-js hết lượt tự thử lại thì phát closed và bỏ luôn): tự start lại, chờ lâu dần, tối đa 10 phút.
+const RECONNECT_MS = [30_000, 60_000, 120_000, 300_000, 600_000]
 const MAX_MEDIA_BYTES = 50 * 1024 * 1024
 const ZALO_MEDIA_HOSTS = ['zdn.vn', 'zadn.vn', 'zalo.me', 'zaloapp.com']
 const CLOSE_DUPLICATE = 3000
@@ -49,6 +51,9 @@ export class ZaloService {
     this.listenerUp = false
     this.qrAbort = null
     this.kickTimer = null
+    this.reconnectTimer = null
+    this.reconnectTries = 0
+    this.listenerDownSince = null
     this.lastError = null
     this.names = new Map() // "user:<id>" | "group:<id>" -> {name, at}
     this.sentRefs = new Map() // msgId -> {clientRef, at}
@@ -64,6 +69,8 @@ export class ZaloService {
     if (this.state === 'scanned' && this.scannedName) out.scanned_name = this.scannedName
     if (this.account) out.account = this.account
     if (this.state === 'error' && this.lastError) out.error = this.lastError
+    if (this.api) out.listener = this.listenerUp
+    if (this.listenerDownSince) out.listener_down_since = new Date(this.listenerDownSince).toISOString()
     return out
   }
 
@@ -177,7 +184,17 @@ export class ZaloService {
       log.info('Sự kiện Zalo', { kind: event.kind, thread: hashId(event.thread_id), type: event.content?.type })
       this.queue.push(event).catch((err) => log.error('Không lưu được sự kiện', { error: err.message }))
     }
-    l.on('connected', () => { this.listenerUp = true; log.info('Listener Zalo đã nối') })
+    l.on('connected', () => {
+      this.listenerUp = true
+      this.listenerDownSince = null
+      this.reconnectTries = 0
+      log.info('Listener Zalo đã nối')
+    })
+    l.on('disconnected', (code) => {
+      this.listenerUp = false
+      this.listenerDownSince ??= this.now()
+      log.warn('Listener Zalo rớt, thư viện tự thử lại', { code })
+    })
     const pushMessage = (m) => this.enrichMessage(mapMessage(m)).then(push)
       .catch((err) => log.error('Không xử lý được tin', { error: err.message }))
     l.on('message', pushMessage)
@@ -193,21 +210,41 @@ export class ZaloService {
 
   onClosed(code) {
     this.listenerUp = false
+    this.listenerDownSince ??= this.now()
     log.warn('Listener Zalo đóng', { code })
     if (this.state !== 'logged_in') return
-    if (code === CLOSE_DUPLICATE || code === CLOSE_KICK) {
-      // Có nơi khác mở Zalo Web: dừng, thử nối lại sau 10 phút.
-      this.state = 'kicked'
-      this.queue.push(sessionEvent('kicked')).catch(() => {})
-      if (!this.kickTimer) {
-        this.kickTimer = this.setTimer(() => {
-          this.kickTimer = null
-          if (this.state !== 'kicked' || !this.api) return
-          this.state = 'logged_in'
-          this.api.listener.start({ retryOnClose: true })
-        }, KICK_RETRY_MS)
-      }
+    if (code !== CLOSE_DUPLICATE && code !== CLOSE_KICK) {
+      this.scheduleReconnect()
+      return
     }
+    // Có nơi khác mở Zalo Web: dừng, thử nối lại sau 10 phút.
+    this.state = 'kicked'
+    this.queue.push(sessionEvent('kicked')).catch(() => {})
+    if (!this.kickTimer) {
+      this.kickTimer = this.setTimer(() => {
+        this.kickTimer = null
+        if (this.state !== 'kicked' || !this.api) return
+        this.state = 'logged_in'
+        this.api.listener.start({ retryOnClose: true })
+      }, KICK_RETRY_MS)
+    }
+  }
+
+  scheduleReconnect() {
+    if (this.reconnectTimer) return
+    const wait = RECONNECT_MS[Math.min(this.reconnectTries, RECONNECT_MS.length - 1)]
+    this.reconnectTries += 1
+    log.info('Hẹn nối lại listener Zalo', { wait_ms: wait, lan: this.reconnectTries })
+    this.reconnectTimer = this.setTimer(() => {
+      this.reconnectTimer = null
+      if (this.state !== 'logged_in' || !this.api || this.listenerUp) return
+      try {
+        this.api.listener.start({ retryOnClose: true })
+      } catch (err) {
+        log.warn('Không start lại được listener Zalo', { error: err.message })
+        this.scheduleReconnect()
+      }
+    }, wait)
   }
 
   async logout() {
@@ -220,7 +257,7 @@ export class ZaloService {
       try { await this.api.logout() } catch (err) { log.warn('Zalo không nhận lệnh đăng xuất', { error: err.message }) }
     }
     await this.store.clear()
-    Object.assign(this, { api: null, account: null, qr: null, state: 'logged_out', listenerUp: false })
+    Object.assign(this, { api: null, account: null, qr: null, state: 'logged_out', listenerUp: false, listenerDownSince: null })
     await this.queue.push(sessionEvent('logged_out'))
   }
 

@@ -93,6 +93,11 @@ def login_status() -> dict:
     return request("GET", "/login/status")
 
 
+def health() -> dict:
+    """`{login_state, listener, listener_down_since?}`: listener là kết nối nhận tin thời gian thực."""
+    return request("GET", "/health")
+
+
 def start_login() -> dict:
     return request("POST", "/login/qr")
 

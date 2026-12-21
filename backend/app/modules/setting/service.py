@@ -165,6 +165,8 @@ REGISTRY: dict[str, tuple[object, Callable, str]] = {
     # Phiên chat *Chứng khoán* nhận tin báo tín hiệu; máy tự đặt lần báo đầu, null là chưa có.
     "stock.conversation_id": (None, _optional_id, "Mã phiên chat là số nguyên dương hoặc null."),
     "plan.conversation_id": (None, _optional_id, "Mã phiên chat là số nguyên dương hoặc null."),
+    # Phiên chat *Zalo* nhận cảnh báo mất kết nối nhận tin; máy tự đặt lần báo đầu.
+    "zalo.conversation_id": (None, _optional_id, "Mã phiên chat là số nguyên dương hoặc null."),
 }
 
 

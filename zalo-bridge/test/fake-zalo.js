@@ -7,8 +7,17 @@ export class FakeListener extends EventEmitter {
     this.started = 0
     this.stopped = 0
     this.oldRequests = []
+    this.failStarts = 0 // số lần start() tới sẽ hỏng (mạng rớt), giống zca-js hết lượt tự thử lại thì phát closed
   }
-  start() { this.started += 1; this.emit('connected') }
+  start() {
+    this.started += 1
+    if (this.failStarts > 0) {
+      this.failStarts -= 1
+      this.emit('closed', 1006, '')
+      return
+    }
+    this.emit('connected')
+  }
   stop() { this.stopped += 1 }
   requestOldMessages(type) { this.oldRequests.push(type) }
 }

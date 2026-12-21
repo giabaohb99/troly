@@ -328,3 +328,47 @@ def test_reading_or_replying_elsewhere_marks_thread_seen(client, db, user, fake)
     post_events(client, [{**seen, "event_id": "seen:g1:3:me", "seen_uids": ["uid-Lan", "u-me"]}])
     db.expire_all()
     assert db.query(InboxMessage).filter_by(external_id="3").one().status == "seen"
+
+
+def test_listener_down_long_alerts_once_then_reports_recovery(db, user, fake, monkeypatch):
+    from app.modules.chat.models import Message
+
+    health = {"status": "ok", "login_state": "logged_in", "listener": True, "queue_size": 0}
+    orig = fake.handle
+
+    def handle(request):
+        if request.url.path == "/health":
+            return fake.ok(health)
+        return orig(request)
+
+    bridge.set_transport(httpx.MockTransport(handle))
+    monkeypatch.setattr(jobs, "_alerted_since", None)
+
+    def replies():
+        db.expire_all()
+        rows = db.query(Message).filter_by(user_id=user.user_id, role="assistant").order_by(Message.id)
+        return [m.text for m in rows]
+
+    assert jobs.watch_listener() == 0  # đang nghe bình thường
+    now = datetime.now(UTC)
+    health.update(listener=False, listener_down_since=(now - timedelta(minutes=10)).isoformat())
+    assert jobs.watch_listener() == 0  # rớt chưa tới 30 phút: chưa báo
+    health["listener_down_since"] = (now - timedelta(minutes=45)).isoformat()
+    assert jobs.watch_listener() == 1
+    assert jobs.watch_listener() == 0  # cùng một lần rớt: không báo lại
+    [alert] = replies()
+    assert "mất kết nối nhận tin" in alert and "quét lại mã QR" in alert
+    health.update(listener=True)
+    health.pop("listener_down_since")
+    assert jobs.watch_listener() == 1
+    assert "đã nối lại" in replies()[-1]
+    health.update(login_state="logged_out", listener=False)
+    assert jobs.watch_listener() == 0  # đã đăng xuất: màn Cài đặt Zalo tự báo, job không nhắn
+
+
+def test_listener_watch_skips_when_bridge_off(fake, monkeypatch):
+    def down(request):
+        raise httpx.ConnectError("tắt")
+
+    bridge.set_transport(httpx.MockTransport(down))
+    assert jobs.watch_listener() == 0
