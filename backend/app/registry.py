@@ -37,6 +37,7 @@ FEATURE_FLAGS = {
     "zalo": "feature_zalo_bridge",
     "claude_job": "feature_claude_worker",
     "stock": "feature_stock",
+    "expense": "feature_expense",
 }
 
 
@@ -61,6 +62,7 @@ def features(role: str = "owner") -> dict[str, bool]:
         "zalo_bridge": owner and s.feature_zalo_bridge,
         "claude_worker": owner and s.feature_claude_worker,
         "stock": owner and s.feature_stock,
+        "expense": s.feature_expense,
         "google": owner,
         "owner": owner,
     }

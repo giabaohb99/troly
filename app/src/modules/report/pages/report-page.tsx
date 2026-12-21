@@ -68,6 +68,7 @@ export function ReportPage() {
       {dashboard.isError && <ErrorState error={dashboard.error} onRetry={() => void dashboard.refetch()} />}
       {cards && (
         <>
+          {features.expense && (
           <ReportCard icon={Wallet} title="Chi tiêu tháng này" card={cards.expense} to="/chi-tieu">
             {(d) => (
               <div className="flex flex-col gap-3">
@@ -93,6 +94,7 @@ export function ReportPage() {
               </div>
             )}
           </ReportCard>
+          )}
 
           <ReportCard icon={CalendarDays} title="Lịch tuần này" card={cards.calendar} to="/lich?xem=tuan">
             {(d) => (

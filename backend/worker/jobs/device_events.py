@@ -15,6 +15,7 @@ from app.modules.device import service as device_service
 from app.modules.expense import service as expense_service
 from app.modules.inbox import service as inbox_service
 from app.modules.task import service as task_service
+from app.registry import feature_enabled
 
 log = logging.getLogger("troly.device_events")
 BATCH = 200
@@ -61,6 +62,13 @@ def handle_event(session, ev, user: UserContext) -> dict:
         }
     p = ev.payload
     if app.purpose == "expense":
+        if not feature_enabled("expense"):
+            return {
+                "status": "ignored",
+                "result_kind": "none",
+                "result_id": None,
+                "reason": "Phần chi tiêu đang tắt",
+            }
         return expense_service.ingest_bank_notification(
             session,
             user,

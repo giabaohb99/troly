@@ -9,7 +9,8 @@ describe('cờ tính năng (đợt 1.1.0)', () => {
   })
 
   it('chỉ true mới bật', () => {
-    expect(readFeatures({ features: { gym: true, connectors: 'yes', zalo_bridge: 1 } })).toEqual({ gym: true, connectors: false, zalo_bridge: false, google: true, owner: true, stock: false })
+    expect(readFeatures({ features: { gym: true, connectors: 'yes', zalo_bridge: 1 } })).toEqual({ gym: true, connectors: false, zalo_bridge: false, google: true, owner: true, stock: false, expense: true })
+    expect(readFeatures({ features: { expense: false } }).expense).toBe(false)
     expect(readFeatures({ features: { stock: true } }).stock).toBe(true)
   })
 })

@@ -9,11 +9,11 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { cn } from '@/shared/utils/cn'
 
 // Thanh dưới 5 ô (31 mục 3.2): Trợ lý, Hộp tin, Lịch, Chi tiêu, Thêm.
-const NAV_ITEMS = [
+const NAV_ITEMS: { to: string; label: string; icon: LucideIcon; flag?: keyof Features }[] = [
   { to: '/', label: 'Trợ lý', icon: MessageCircle },
   { to: '/hop-tin', label: 'Hộp tin', icon: Inbox },
   { to: '/lich', label: 'Lịch', icon: CalendarDays },
-  { to: '/chi-tieu', label: 'Chi tiêu', icon: Wallet },
+  { to: '/chi-tieu', label: 'Chi tiêu', icon: Wallet, flag: 'expense' },
 ]
 
 // flag: mục chỉ hiện khi máy chủ bật cờ tính năng đó.
@@ -38,9 +38,10 @@ export function AppLayout() {
   const [moreOpen, setMoreOpen] = useState(false)
   useDeviceStartup()
   const features = useFeatures()
+  const navItems = NAV_ITEMS.filter((item) => !item.flag || features[item.flag])
   const moreItems = MORE_ITEMS.filter((item) => !item.flag || features[item.flag])
   // Màn rộng (máy tính, QĐ-61): thanh bên trái thay cho thanh dưới, đủ mọi mục.
-  const sideItems = [...NAV_ITEMS, ...moreItems]
+  const sideItems = [...navItems, ...moreItems]
   const moreActive = moreItems.some((item) => pathname.startsWith(item.to))
 
   // Màn chat tự chia khung: tiêu đề và ô nhập đứng yên, chỉ danh sách tin cuộn.
@@ -88,8 +89,8 @@ export function AppLayout() {
         </div>
       </main>
       <nav className="z-40 shrink-0 border-t bg-background pb-[env(safe-area-inset-bottom)] lg:hidden">
-        <ul className="mx-auto grid max-w-lg grid-cols-5">
-          {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+        <ul className={cn('mx-auto grid max-w-lg', navItems.length === 4 ? 'grid-cols-5' : 'grid-cols-4')}>
+          {navItems.map(({ to, label, icon: Icon }) => (
             <li key={to}>
               <NavLink to={to} end={to === '/'} className={({ isActive }) => navClass(isActive)}>
                 <Icon className="size-5" />

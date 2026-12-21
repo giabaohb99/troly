@@ -12,6 +12,7 @@ from app.modules.calendar import service as calendar
 from app.modules.expense import service as expense
 from app.modules.inbox import service as inbox
 from app.modules.report import service
+from app.registry import feature_enabled
 
 MAX_EVENTS = 20
 MAX_CONVERSATIONS = 10
@@ -125,6 +126,8 @@ def run_get_report(ctx: ToolContext, data: GetReportInput) -> ToolOutput:
         )
     open_report = act.open_screen("Mở Báo cáo", "report")
     if data.kind == "expense_overview":
+        if not feature_enabled("expense"):
+            return ToolOutput(result={"error": "Phần chi tiêu đang tắt, không có số liệu chi thu."})
         return ToolOutput(result=_expense(ctx, data), actions=[open_report])
     if data.kind == "week_overview":
         return ToolOutput(result=_week(ctx, data), actions=[open_report])

@@ -129,7 +129,7 @@ export function App() {
               <Route element={<AppLayout />}>
                 <Route index element={<ChatPage />} />
                 <Route path="tim" element={<SearchPage />} />
-                <Route path="chi-tieu" element={<ExpensePage />} />
+                <Route path="chi-tieu" element={<FeatureGate flag="expense" fallback="/"><ExpensePage /></FeatureGate>} />
                 <Route path="cai-dat" element={<SettingsPage />} />
                 <Route path="hop-tin" element={<InboxPage />} />
                 <Route path="xem-tep/:fileId" element={<FileViewPage />} />

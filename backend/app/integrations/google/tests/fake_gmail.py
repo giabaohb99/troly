@@ -40,7 +40,7 @@ class FakeGmail:
         labels: tuple[str, ...] = ("INBOX", "CATEGORY_PERSONAL"),
         thread_id: str | None = None,
         html: str | None = None,
-        at_ms: int = 1795000000000,
+        at_ms: int | None = None,
         message_id_header: str | None = None,
     ) -> str:
         mid = f"m{uuid.uuid4().hex[:10]}"
@@ -50,7 +50,8 @@ class FakeGmail:
             "threadId": thread_id or f"t{mid[1:]}",
             "labelIds": list(labels),
             "snippet": text[:100],
-            "internalDate": str(at_ms),
+            # mặc định một giờ trước: bộ lọc newer_than của giả lập tính theo giờ thật
+            "internalDate": str(at_ms if at_ms is not None else int(time.time() * 1000) - 3_600_000),
             "historyId": str(self.history_id),
             "headers": {
                 "From": sender,

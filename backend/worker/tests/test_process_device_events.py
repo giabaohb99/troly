@@ -243,3 +243,16 @@ def test_reparse_inbox_is_idempotent_keeps_status_and_drops_system(db, user, dev
     assert snapshot() == first
     db.refresh(system)
     assert system.status == "ignored"
+
+
+def test_bank_notification_ignored_when_expense_off(db, device, monkeypatch):
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "feature_expense", False)
+    vcb = from_sample(db, device, "vcb-momo-001")
+
+    assert device_events.process_device_events() == 1
+
+    db.refresh(vcb)
+    assert (vcb.status, vcb.result_kind, vcb.error) == ("ignored", "none", "Phần chi tiêu đang tắt")
+    assert db.query(Expense).count() == 0

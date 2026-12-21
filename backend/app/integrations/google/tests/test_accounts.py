@@ -121,8 +121,8 @@ def test_reply_goes_from_account_that_received_thread(db, user, fake, primary):
 
 def test_search_covers_all_accounts(db, user, fake, primary):
     add_mail(db, user, fake)
-    fake.gmail.add_mail(subject="Hóa đơn điện", at_ms=1795000000000)
-    fake.mailbox("sub-2").add_mail(subject="Hóa đơn công ty", at_ms=1795000100000)
+    fake.gmail.add_mail(subject="Hóa đơn điện", at_ms=_ms(0) - 100_000)
+    fake.mailbox("sub-2").add_mail(subject="Hóa đơn công ty", at_ms=_ms(0))
     hits = gmail.search(db, user.user_id, "Hóa")
     assert [(h["subject"], h["account_email"]) for h in hits] == [
         ("Hóa đơn công ty", WORK),

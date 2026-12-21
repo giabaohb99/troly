@@ -212,3 +212,17 @@ def test_inbox_pending_keeps_important_when_many_newer(ctx, db, user):
     convs = out.result["conversations"]
     assert len(convs) == tools.MAX_CONVERSATIONS
     assert convs[0]["importance"] == "important" and convs[0]["title"] == "Mẹ"
+
+
+def test_expense_card_and_tool_off_when_feature_off(ctx, db, seeded, monkeypatch):
+    from app.core.config import get_settings
+    from app.registry import features
+
+    monkeypatch.setattr(get_settings(), "feature_expense", False)
+    cards = service.dashboard(db, seeded, date(2026, 11, 18))["cards"]
+    assert cards["expense"] == {"status": "disabled", "data": None, "message": "Phần chi tiêu đang tắt."}
+    assert cards["calendar"]["status"] == "ok"
+    assert features("owner")["expense"] is False and features("member")["expense"] is False
+
+    out = _report(ctx, kind="expense_overview")
+    assert "đang tắt" in out.result["error"] and not out.actions

@@ -20,6 +20,7 @@ from app.modules.expense import service as expense
 from app.modules.inbox import service as inbox
 from app.modules.setting import service as setting
 from app.modules.task import service as task
+from app.registry import feature_enabled
 
 log = logging.getLogger(__name__)
 
@@ -29,6 +30,7 @@ PAGE = 200
 MAX_PAGES = 20
 CARD_ERROR = "Chưa đọc được phần này, thử lại sau."
 HEALTH_DISABLED = "Có ở bản V2."
+EXPENSE_DISABLED = "Phần chi tiêu đang tắt."
 
 
 def _card(session: Session, name: str, build) -> dict:
@@ -170,7 +172,11 @@ def dashboard(session: Session, user: UserContext, day: date | None = None) -> d
     return {
         "date": day,
         "cards": {
-            "expense": _card(session, "expense", lambda: expense_card(session, user, day)),
+            "expense": (
+                _card(session, "expense", lambda: expense_card(session, user, day))
+                if feature_enabled("expense")
+                else {"status": "disabled", "data": None, "message": EXPENSE_DISABLED}
+            ),
             "calendar": _card(session, "calendar", lambda: calendar_card(session, user, day)),
             "tasks": _card(session, "tasks", lambda: tasks_card(session, user)),
             "inbox": _card(session, "inbox", lambda: inbox_card(session, user)),

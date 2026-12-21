@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { apiGet } from '@/core/api/http-client'
 
 // Cờ tính năng (luật đợt 1.1.0): app đọc `features` từ /system/status và ẩn mục, nút, màn của tính năng chưa bật.
-// Máy chủ cũ chưa có cờ, lỗi, hoặc đang tải thì coi như tắt.
+// Máy chủ cũ chưa có cờ, lỗi, hoặc đang tải thì coi như tắt; riêng chi tiêu (đã có từ đầu) coi như bật để thanh dưới không nháy.
 export interface Features {
   gym: boolean
   connectors: boolean
@@ -12,9 +12,11 @@ export interface Features {
   owner: boolean
   // Chứng khoán: chỉ tài khoản chủ, máy chủ bật cờ khi đã nối dịch vụ bot giả lập.
   stock: boolean
+  // Chi tiêu: mặc định bật; máy chủ tắt cờ thì ẩn ô ở thanh dưới, màn và thẻ Báo cáo.
+  expense: boolean
 }
 
-export const FEATURES_OFF: Features = { gym: false, connectors: false, zalo_bridge: false, google: false, owner: false, stock: false }
+export const FEATURES_OFF: Features = { gym: false, connectors: false, zalo_bridge: false, google: false, owner: false, stock: false, expense: true }
 export const FEATURES_KEY = ['system', 'features'] as const
 
 export function readFeatures(status: unknown): Features {
@@ -28,6 +30,8 @@ export function readFeatures(status: unknown): Features {
     google: raw.google !== false,
     owner: raw.owner !== false,
     stock: raw.stock === true,
+    // Máy chủ cũ chưa có cờ expense: chi tiêu luôn bật.
+    expense: raw.expense !== false,
   }
 }
 

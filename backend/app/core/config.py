@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     feature_connectors: bool = False
     feature_zalo_bridge: bool = False
     feature_claude_worker: bool = False
+    # Chi tiêu (đã xong, mặc định bật): tắt thì không có router, công cụ AI, thẻ Báo cáo và không đọc thông báo
+    # ngân hàng thành khoản chi; dữ liệu cũ giữ nguyên, bật lại là dùng tiếp.
+    feature_expense: bool = True
     # Claude Code trên VPS (QĐ-60): khóa nội bộ cho trình chạy lấy việc, báo kết quả.
     claude_worker_token: str = ""
     # zalo-bridge (QĐ-52, 50 mục 3.15): khóa nội bộ hai chiều; api gọi bridge và bridge đẩy sự kiện sang api.

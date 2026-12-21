@@ -1,5 +1,7 @@
 """QĐ-50: hộp tin với nhiều tài khoản Gmail (Gmail giả của agent Google)."""
 
+import time
+
 import pytest
 
 from app.integrations.google import service as google_service
@@ -117,8 +119,10 @@ def test_create_draft_by_sender_email(db, user, fake, two_accounts):  # noqa: F8
 
 
 def test_conversations_newest_first_filter_by_account(auth_client, db, user, fake, two_accounts):  # noqa: F811
-    fake.gmail.add_mail(subject="Thư nhà cũ", thread_id="th1", at_ms=1795000000000)
-    fake.mailbox("sub-2").add_mail(subject="Thư công việc mới", thread_id="tw1", at_ms=1795000900000)
+    fake.gmail.add_mail(subject="Thư nhà cũ", thread_id="th1", at_ms=int(time.time() * 1000) - 3_600_000)
+    fake.mailbox("sub-2").add_mail(
+        subject="Thư công việc mới", thread_id="tw1", at_ms=int(time.time() * 1000) - 60_000
+    )
     _sync(db, user)
     # Thư cũ của tài khoản chính được Gmail đánh dấu quan trọng vẫn không chen lên trước thư mới hơn.
     db.query(InboxMessage).filter_by(thread_ref="th1").update({"importance": "important"})
