@@ -114,7 +114,7 @@ Cấu hình chỉ đọc từ biến môi trường của container (compose `en
 | | `AI_MODEL_SMART` | `claude-sonnet-5-5` | Research có tìm web, đánh giá lịch trình, tóm tắt dài, *nghĩ kỹ* |
 | | `AI_MODEL_MAX` | `claude-opus-5-5` | Khi người dùng nói rõ *dùng Opus* |
 | | `AI_EFFORT_CHAT` | `low` | |
-| | `AI_COMPACT_TOKENS` | `30000` | |
+| | `AI_COMPACT_TOKENS` | `80000` | |
 | | `AI_MAX_TOOL_ROUNDS` | `8` | |
 | | `AI_USER_HOURLY_TURNS` | `60` | Chặn bấm liên tục, không phải trần tiền |
 | | `AI_MONTHLY_USD` | `200` | Chỉ cảnh báo (QĐ-15) |

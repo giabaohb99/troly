@@ -182,7 +182,7 @@ Khoảng 1.200 tới 1.700 token; đo bằng `count_tokens` từng model khi ch�
 - **Tìm trong phiên cũ:** công cụ `search_chat_history(query, limit)` dùng `chat.service.list_conversations(q=...)` rồi `list_messages` để cắt đoạn trích quanh chữ khớp, kèm tên phiên, ngày, nút mở phiên (`open_screen` `chat` có `conversation_id`); bỏ phiên đang nói.
 - **Tóm phiên ngủ:** job `summarize_idle_conversations` (mỗi giờ) tóm phiên ngủ quá 6 giờ hoặc có quá 80 tin chưa tóm, dùng `compaction.choose_cut` giữ đuôi rồi `compaction.summarize` như tóm phiên dài.
 - **Tóm tắt phiên dài:**
-  - Khi tổng lời nhắc của lần gọi gần nhất vượt `AI_COMPACT_TOKENS` (30.000), giữa hai lượt (không bao giờ giữa vòng công cụ), giữ 6 tin cuối và tóm tắt phần trước (Haiku, effort `low`, đầu ra có cấu trúc).
+  - Khi tổng lời nhắc của lần gọi gần nhất vượt `AI_COMPACT_TOKENS` (80.000, tính cả phần cố định khoảng 31.000 token của lời dặn hệ thống và công cụ), giữa hai lượt (không bao giờ giữa vòng công cụ), giữ 6 tin cuối và tóm tắt phần trước (Haiku, effort `low`, đầu ra có cấu trúc).
   - `chat` lưu `summary`, `summary_upto_id`. Lần gọi sau chỉ gửi tin sau mốc và bỏ hết khối `thinking`.
   - Tóm tắt không chép nguyên văn tin người khác (60).
 - **Dữ liệu người khác trong chat (QĐ-17):** khối có `contains_third_party` bị thay nội dung sau 180 ngày, giữ cấu trúc. Không ảnh hưởng cache vì phiên ngày cũ không gửi lại cho Claude.

@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Loader2, MessageSquarePlus, MoreVertical, Pin, Search, X } from 'lucide-react'
+import { Loader2, MoreVertical, Pin, Search, SquarePen, X } from 'lucide-react'
 import { useInfiniteQuery } from '@tanstack/react-query'
+import { useNavigate } from 'react-router-dom'
 import { Dialog as DialogPrimitive } from 'radix-ui'
 import { listSessions } from '@/modules/chat/api/chat-api'
 import { SessionActionsDialog } from '@/modules/chat/components/session-actions'
 import type { ChatSession } from '@/modules/chat/types/chat'
 import { matchSession, sessionPreview, sessionTitle, sortSessions } from '@/modules/chat/utils/sessions'
+import { MORE_ITEMS, NAV_ITEMS, visibleItems } from '@/shared/constants/nav-items'
 import { queryKeys } from '@/shared/constants/query-keys'
+import { useFeatures } from '@/shared/hooks/use-features'
 import { ErrorState } from '@/shared/components/error-state'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
@@ -71,6 +74,9 @@ export function SessionsDrawer({ open, onOpenChange, currentId, onSelect, onNew,
   const [q, setQ] = useState('')
   const [query, setQuery] = useState('')
   const [menu, setMenu] = useState<ChatSession | null>(null)
+  const navigate = useNavigate()
+  // Màn chat không có thanh tab dưới: ngăn này là lối sang các màn khác (Tìm và các mục của app).
+  const appItems = [{ to: '/tim', label: 'Tìm', icon: Search }, ...visibleItems([...NAV_ITEMS, ...MORE_ITEMS], useFeatures()).filter((item) => item.to !== '/')]
   // Tìm trên máy chủ sau khi ngừng gõ 300 ms; trong lúc chờ lọc tại chỗ.
   useEffect(() => {
     const timer = window.setTimeout(() => setQuery(q.trim()), 300)
@@ -94,7 +100,7 @@ export function SessionsDrawer({ open, onOpenChange, currentId, onSelect, onNew,
           aria-describedby={undefined}
         >
           <div className="flex items-center gap-2 px-1">
-            <DialogPrimitive.Title className="min-w-0 flex-1 text-lg font-bold">Các phiên</DialogPrimitive.Title>
+            <DialogPrimitive.Title className="min-w-0 flex-1 text-lg font-bold">Trợ lý</DialogPrimitive.Title>
             <DialogPrimitive.Close asChild>
               <Button size="icon" variant="ghost" aria-label="Đóng">
                 <X className="size-5" />
@@ -102,9 +108,26 @@ export function SessionsDrawer({ open, onOpenChange, currentId, onSelect, onNew,
             </DialogPrimitive.Close>
           </div>
           <Button disabled={creating} onClick={onNew}>
-            {creating ? <Loader2 className="size-4 animate-spin" /> : <MessageSquarePlus className="size-4" />}
-            Phiên mới
+            {creating ? <Loader2 className="size-4 animate-spin" /> : <SquarePen className="size-4" />}
+            Đoạn chat mới
           </Button>
+          <nav aria-label="Các mục của app" className="grid grid-cols-4 gap-1">
+            {appItems.map(({ to, label, icon: Icon }) => (
+              <button
+                key={to}
+                type="button"
+                onClick={() => {
+                  onOpenChange(false)
+                  navigate(to)
+                }}
+                className="flex flex-col items-center gap-1 rounded-xl px-1 py-2 text-[11px] text-muted-foreground active:bg-secondary"
+              >
+                <Icon className="size-5 text-foreground" />
+                <span className="w-full truncate text-center">{label}</span>
+              </button>
+            ))}
+          </nav>
+          <p className="px-1 pt-1 text-xs font-medium text-muted-foreground">Đoạn chat</p>
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm phiên" className="pl-9" aria-label="Tìm phiên" />

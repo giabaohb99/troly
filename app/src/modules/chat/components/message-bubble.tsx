@@ -22,8 +22,8 @@ export function MessageBubble({ messageId, role, text, model, citations, attachm
   if (role === 'system') {
     return <p className="self-center rounded-full bg-secondary px-3 py-1 text-xs text-muted-foreground">{text}</p>
   }
+  // Tên model không in dưới mỗi tin nữa, chỉ hiện khi rê chuột (title).
   const modelLabel = role === 'assistant' ? formatModelLabel(model) : null
-  const usedWeb = (citations?.length ?? 0) > 0
   return (
     <div id={messageId ? `tin-${messageId}` : undefined} className={cn('flex scroll-mt-4 flex-col gap-1.5', role === 'user' ? 'items-end' : 'items-start')}>
       {role === 'user' && attachments && attachments.length > 0 && (
@@ -35,9 +35,11 @@ export function MessageBubble({ messageId, role, text, model, citations, attachm
       )}
       {text && (
         <div
+          title={modelLabel ?? undefined}
           className={cn(
-            'max-w-[85%] min-w-0 rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap break-words',
-            role === 'user' ? 'rounded-br-md bg-primary text-primary-foreground' : 'rounded-bl-md border bg-card',
+            'min-w-0 text-[15px] leading-relaxed whitespace-pre-wrap break-words',
+            // Tin người dùng: bong bóng xám nhạt bên phải. Trả lời của trợ lý: chữ trơn, không khung.
+            role === 'user' ? 'max-w-[85%] rounded-3xl bg-secondary px-4 py-2.5 text-foreground' : 'w-full px-1',
           )}
         >
           <MessageText text={text} />
@@ -45,12 +47,6 @@ export function MessageBubble({ messageId, role, text, model, citations, attachm
       )}
       {role === 'assistant' &&
         attachments?.map((file) => <FileCard key={file.file_id} file={{ file_id: file.file_id, name: file.name ?? 'Tệp', mime: file.mime ?? '', size_bytes: file.size_bytes }} />)}
-      {modelLabel && (
-        <span className="px-1 text-[11px] text-muted-foreground/80">
-          {modelLabel}
-          {usedWeb && ' · có tìm web'}
-        </span>
-      )}
       {citations && <CitationList citations={citations} />}
       {children}
     </div>

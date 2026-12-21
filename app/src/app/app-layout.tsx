@@ -1,31 +1,14 @@
 import { Suspense, useState } from 'react'
-import { BookOpen, CalendarDays, CandlestickChart, ChartColumn, Coins, Dumbbell, Inbox, LayoutGrid, Loader2, MessageCircle, Route, Settings, Wallet, type LucideIcon } from 'lucide-react'
+import { LayoutGrid, Loader2 } from 'lucide-react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { ErrorBoundary } from '@/app/error-boundary'
 import { useDeviceStartup } from '@/app/use-device-startup'
 import { AppMark } from '@/shared/components/app-mark'
-import { useFeatures, type Features } from '@/shared/hooks/use-features'
+import { NewChatButton, RecentChats } from '@/modules/chat/components/sidebar-chats'
+import { MORE_ITEMS, NAV_ITEMS, visibleItems } from '@/shared/constants/nav-items'
+import { useFeatures } from '@/shared/hooks/use-features'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/shared/ui/dialog'
 import { cn } from '@/shared/utils/cn'
-
-// Thanh dưới 5 ô (31 mục 3.2): Trợ lý, Hộp tin, Lịch, Chi tiêu, Thêm.
-const NAV_ITEMS: { to: string; label: string; icon: LucideIcon; flag?: keyof Features }[] = [
-  { to: '/', label: 'Trợ lý', icon: MessageCircle },
-  { to: '/hop-tin', label: 'Hộp tin', icon: Inbox },
-  { to: '/lich', label: 'Lịch', icon: CalendarDays },
-  { to: '/chi-tieu', label: 'Chi tiêu', icon: Wallet, flag: 'expense' },
-]
-
-// flag: mục chỉ hiện khi máy chủ bật cờ tính năng đó.
-const MORE_ITEMS: { to: string; label: string; icon: LucideIcon; flag?: keyof Features }[] = [
-  { to: '/lich-trinh', label: 'Lịch trình', icon: Route },
-  { to: '/sach', label: 'Kho sách', icon: BookOpen },
-  { to: '/bao-cao', label: 'Báo cáo', icon: ChartColumn },
-  { to: '/chung-khoan', label: 'Chứng khoán', icon: CandlestickChart, flag: 'stock' },
-  { to: '/tien-ao', label: 'Tiền ảo', icon: Coins, flag: 'stock' },
-  { to: '/tap-gym', label: 'Tập gym', icon: Dumbbell },
-  { to: '/cai-dat', label: 'Cài đặt', icon: Settings },
-]
 
 const sideClass = ({ isActive }: { isActive: boolean }) =>
   cn('flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary', isActive && 'bg-secondary text-primary')
@@ -38,15 +21,16 @@ export function AppLayout() {
   const [moreOpen, setMoreOpen] = useState(false)
   useDeviceStartup()
   const features = useFeatures()
-  const navItems = NAV_ITEMS.filter((item) => !item.flag || features[item.flag])
-  const moreItems = MORE_ITEMS.filter((item) => !item.flag || features[item.flag])
+  const navItems = visibleItems(NAV_ITEMS, features)
+  const moreItems = visibleItems(MORE_ITEMS, features)
   // Màn rộng (máy tính, QĐ-61): thanh bên trái thay cho thanh dưới, đủ mọi mục.
-  const sideItems = [...navItems, ...moreItems]
+  const sideItems = [...navItems, ...moreItems].filter((item) => item.to !== '/')
   const moreActive = moreItems.some((item) => pathname.startsWith(item.to))
 
   // Màn chat tự chia khung: tiêu đề và ô nhập đứng yên, chỉ danh sách tin cuộn.
   // Khung chat Zalo (QĐ-52) cũng tự chia khung như chat.
-  const isChat = pathname === '/' || /^\/zalo\/(?!moi$)[^/]+$/.test(pathname)
+  const isAssistant = pathname === '/'
+  const isChat = isAssistant || /^\/zalo\/(?!moi$)[^/]+$/.test(pathname)
   // Khung nhúng app gym chiếm hết chỗ, tự cuộn bên trong.
   const isFrame = pathname === '/tap-gym'
   // Màn Chứng khoán nhiều bảng số: màn rộng cho cột giữa rộng hơn để chia hai, ba cột.
@@ -54,17 +38,28 @@ export function AppLayout() {
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden lg:flex-row">
-      <aside className="hidden w-56 shrink-0 flex-col gap-1 border-r bg-background p-3 lg:flex">
-        <div className="mb-3 flex items-center gap-2 px-2 pt-1">
+      {/* Thanh bên màn rộng: Đoạn chat mới và đoạn chat gần đây là chính, các màn khác gom gọn ở giữa. */}
+      <aside className="hidden w-64 shrink-0 flex-col gap-0.5 border-r bg-secondary/40 p-3 lg:flex">
+        <NavLink to="/" end className="mb-2 flex items-center gap-2 px-2 pt-1">
           <AppMark className="size-8 rounded-lg" />
           <span className="font-semibold">Trợ lý</span>
-        </div>
-        {sideItems.map(({ to, label, icon: Icon }) => (
-          <NavLink key={to} to={to} end={to === '/'} className={sideClass}>
-            <Icon className="size-4" />
-            {label}
-          </NavLink>
-        ))}
+        </NavLink>
+        <NewChatButton />
+        <details key={String(isAssistant)} open={!isAssistant} className="group">
+          <summary className="flex cursor-pointer list-none items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-secondary">
+            <LayoutGrid className="size-4" />
+            Các mục khác
+          </summary>
+          <div className="flex flex-col gap-0.5 pl-2">
+            {sideItems.map(({ to, label, icon: Icon }) => (
+              <NavLink key={to} to={to} className={sideClass}>
+                <Icon className="size-4" />
+                {label}
+              </NavLink>
+            ))}
+          </div>
+        </details>
+        <RecentChats />
       </aside>
       <main className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
         <div
@@ -88,7 +83,8 @@ export function AppLayout() {
           </Suspense>
         </div>
       </main>
-      <nav className="z-40 shrink-0 border-t bg-background pb-[env(safe-area-inset-bottom)] lg:hidden">
+      {/* Màn Trợ lý giống app chat: không có thanh tab dưới, các màn khác mở từ ngăn bên (nút menu). */}
+      <nav className={cn('z-40 shrink-0 border-t bg-background pb-[env(safe-area-inset-bottom)] lg:hidden', isAssistant && 'hidden')}>
         <ul className={cn('mx-auto grid max-w-lg', navItems.length === 4 ? 'grid-cols-5' : 'grid-cols-4')}>
           {navItems.map(({ to, label, icon: Icon }) => (
             <li key={to}>

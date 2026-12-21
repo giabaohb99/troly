@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { FileText, Loader2, MessageSquare, Mic, Paperclip, Send, Square, X } from 'lucide-react'
+import { ArrowUp, FileText, Loader2, MessageSquare, Mic, Plus, Square, X } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { sharedFileToFile, type SharedPayload } from '@/core/native/share-in'
 import { findMention, mentionOptions, removeMention, type MentionOption, type MentionQuery } from '@/modules/chat/utils/mentions'
@@ -159,8 +159,8 @@ export function Composer({ busy, draft, onDraftChange, onSend, incoming, onIncom
   }
 
   return (
-    <form onSubmit={handleSubmit} className="-mx-4 shrink-0 border-t bg-background px-4 py-2">
-      <div className="mx-auto flex max-w-lg flex-col gap-2">
+    <form onSubmit={handleSubmit} className="-mx-4 shrink-0 bg-background px-4 pt-1 pb-[max(env(safe-area-inset-bottom),0.75rem)]">
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-2">
         {files.length > 0 && (
           <div className="flex gap-2 overflow-x-auto pb-1">
             {files.map((file) => (
@@ -239,11 +239,9 @@ export function Composer({ busy, draft, onDraftChange, onSend, incoming, onIncom
             ))}
           </ul>
         )}
-        <div className="flex items-end gap-2">
+        {/* Hộp nhập kiểu khung lớn bo tròn: chữ ở trên, hàng nút ở dưới (đính tệp trái; micro hoặc gửi phải). */}
+        <div className="flex flex-col rounded-3xl border bg-card px-2 pt-1.5 pb-1.5 shadow-sm focus-within:ring-2 focus-within:ring-ring/40">
           <input ref={fileInputRef} type="file" accept={ACCEPTED_FILES} multiple hidden onChange={(e) => void pickFiles(e.target.files).finally(() => (e.target.value = ''))} />
-          <Button type="button" size="icon" variant="ghost" className="size-11 shrink-0 rounded-full" aria-label="Đính tệp" disabled={files.length >= MAX_FILES} onClick={() => fileInputRef.current?.click()}>
-            <Paperclip className="size-5" />
-          </Button>
           <textarea
             ref={textareaRef}
             rows={1}
@@ -253,33 +251,38 @@ export function Composer({ busy, draft, onDraftChange, onSend, incoming, onIncom
             placeholder={speech.listening ? 'Đang nghe...' : 'Nhắn cho trợ lý, gõ @ gọi đoạn chat khác'}
             disabled={speech.listening}
             aria-label="Tin nhắn"
-            className="min-h-11 min-w-0 flex-1 resize-none rounded-3xl bg-secondary px-4 py-2.5 text-base outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring"
+            className="min-h-11 w-full resize-none bg-transparent px-2 py-2.5 text-base outline-none placeholder:text-muted-foreground"
           />
-          {showMic ? (
-            <button
-              type="button"
-              aria-label={speech.listening ? 'Dừng nghe' : 'Nói với trợ lý'}
-              disabled={busy && !speech.listening}
-              onClick={() => (speech.listening ? speech.stop() : startListening())}
-              className={cn(
-                'relative flex size-14 shrink-0 items-center justify-center rounded-full text-white shadow-md transition-transform active:scale-95 disabled:opacity-50',
-                speech.listening ? 'bg-destructive' : 'bg-primary',
-              )}
-            >
-              {speech.listening && <span className="absolute inset-0 animate-ping rounded-full bg-destructive/40" aria-hidden />}
-              {busy && !speech.listening ? <Loader2 className="size-6 animate-spin" /> : speech.listening ? <Square className="relative size-5 fill-current" /> : <Mic className="size-7" />}
-            </button>
-          ) : (
-            <Button
-              type="submit"
-              size="icon"
-              className="size-11 shrink-0 rounded-full"
-              aria-label="Gửi"
-              disabled={busy || uploading || tooLong || (!draft.trim() && files.length === 0)}
-            >
-              {busy ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />}
+          <div className="flex items-center justify-between gap-2">
+            <Button type="button" size="icon" variant="ghost" className="size-9 shrink-0 rounded-full" aria-label="Đính tệp" disabled={files.length >= MAX_FILES} onClick={() => fileInputRef.current?.click()}>
+              <Plus className="size-5" />
             </Button>
-          )}
+            {showMic ? (
+              <button
+                type="button"
+                aria-label={speech.listening ? 'Dừng nghe' : 'Nói với trợ lý'}
+                disabled={busy && !speech.listening}
+                onClick={() => (speech.listening ? speech.stop() : startListening())}
+                className={cn(
+                  'relative flex size-10 shrink-0 items-center justify-center rounded-full transition-transform active:scale-95 disabled:opacity-50',
+                  speech.listening ? 'bg-destructive text-white' : 'bg-secondary text-foreground',
+                )}
+              >
+                {speech.listening && <span className="absolute inset-0 animate-ping rounded-full bg-destructive/40" aria-hidden />}
+                {busy && !speech.listening ? <Loader2 className="size-5 animate-spin" /> : speech.listening ? <Square className="relative size-4 fill-current" /> : <Mic className="size-5" />}
+              </button>
+            ) : (
+              <Button
+                type="submit"
+                size="icon"
+                className="size-9 shrink-0 rounded-full"
+                aria-label="Gửi"
+                disabled={busy || uploading || tooLong || (!draft.trim() && files.length === 0)}
+              >
+                {busy ? <Loader2 className="size-5 animate-spin" /> : <ArrowUp className="size-5" />}
+              </Button>
+            )}
+          </div>
         </div>
       </div>
     </form>

@@ -14,7 +14,8 @@ class AiSettings(BaseSettings):
     ai_model_smart: str = "claude-sonnet-5-5"
     ai_model_max: str = "claude-opus-5-5"
     ai_effort_chat: str = "low"
-    ai_compact_tokens: int = 30000
+    # Tính cả phần cố định (lời dặn hệ thống + công cụ, khoảng 31K): 30K cũ làm phiên nào cũng nén mỗi lượt, chậm 5-11 giây.
+    ai_compact_tokens: int = 80000
     ai_max_tool_rounds: int = 8
     ai_monthly_usd: float = 200.0
     ai_inbox_max_items: int = 200

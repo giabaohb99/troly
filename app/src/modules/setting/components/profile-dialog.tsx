@@ -39,13 +39,14 @@ export function ProfileDialog({ profile, open, onOpenChange }: { profile: Profil
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh]">
+      <DialogContent className="flex max-h-[90dvh] flex-col">
         <DialogHeader>
           <DialogTitle>Hồ sơ lõi</DialogTitle>
           <DialogDescription>Trợ lý đọc phần này ở mọi câu trả lời.</DialogDescription>
         </DialogHeader>
-        <Textarea value={content} onChange={(e) => setContent(e.target.value)} className="min-h-[50dvh] font-mono text-sm" aria-label="Nội dung hồ sơ lõi" />
-        <div className="flex items-center justify-between">
+        <Textarea value={content} onChange={(e) => setContent(e.target.value)} className="h-[60dvh] min-h-24 resize-none overflow-y-auto font-mono text-sm field-sizing-fixed" aria-label="Nội dung hồ sơ lõi" />
+        {/* Ô sửa cao cố định, cuộn bên trong: hồ sơ dài không đẩy nút Lưu ra khỏi màn hình. */}
+        <div className="flex shrink-0 items-center justify-between">
           <span className={cn('text-xs text-muted-foreground', content.length > MAX_CHARS && 'text-destructive')}>
             {content.length.toLocaleString('vi-VN')}/{MAX_CHARS.toLocaleString('vi-VN')} ký tự · bản {profile.version}
           </span>

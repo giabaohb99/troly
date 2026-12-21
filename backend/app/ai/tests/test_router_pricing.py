@@ -71,8 +71,8 @@ def test_usage_from_dict_handles_missing_fields():
 
 def test_should_compact(settings):
     assert (
-        should_compact(30_001, settings)
-        and not should_compact(29_000, settings)
+        should_compact(80_001, settings)
+        and not should_compact(34_000, settings)  # phiên ngắn: phần cố định khoảng 31K không tự kích nén
         and not should_compact(None, settings)
     )
 

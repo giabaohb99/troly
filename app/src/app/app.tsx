@@ -139,7 +139,7 @@ export function App() {
                 <Route path="thiet-lap" element={<DeviceSetupPage />} />
                 <Route path="cai-dat/google" element={<GooglePage />} />
                 <Route path="lich" element={<CalendarPage />} />
-                <Route path="tap-gym" element={<GymPage />} />
+                <Route path="tap-gym" element={<FeatureGate flag="gym" fallback="/"><GymPage /></FeatureGate>} />
                 <Route path="lich/su-kien/:eventId" element={<CalendarPage />} />
                 <Route path="lich/viec/:taskId" element={<CalendarPage />} />
                 <Route path="cai-dat/chi-phi" element={<AiCostPage />} />

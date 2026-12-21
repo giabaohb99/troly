@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Info, Loader2, Menu, MoreVertical, RefreshCw, Search, TriangleAlert } from 'lucide-react'
+import { Info, Loader2, Menu, MoreVertical, RefreshCw, SquarePen, TriangleAlert } from 'lucide-react'
 import { AppMark } from '@/shared/components/app-mark'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
@@ -32,7 +32,7 @@ import { useReadReplies } from '@/shared/voice/voice-prefs'
 // Mở từ thông báo tới tin cũ: tải thêm tối đa chừng này trang (50 tin mỗi trang) để tìm.
 const MAX_SEEK_PAGES = 20
 
-const SUGGESTIONS = ['cơm trưa 45k', 'Tháng này tiêu bao nhiêu rồi?', 'Tìm ghi chú về hợp đồng nhà', 'Giá vàng hôm nay']
+const SUGGESTIONS = ['Hôm nay có lịch gì?', 'Tóm tắt thư mới giúp anh', 'Nhắc anh 5 giờ chiều gọi điện', 'Giá vàng hôm nay']
 
 // Màn chính (31 mục 3.5, QĐ-51): một phiên chat đặt tên. Không có ?phien= là phiên hoạt động gần nhất (/chat/today);
 // có là phiên đó, chat tiếp được (mở từ Các phiên, Tìm, thông báo trợ lý trả lời). Đổi phiên thì dựng lại màn.
@@ -246,20 +246,20 @@ function ChatView({ sessionId }: { sessionId: number | null }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" onPointerDown={stopSpeaking}>
-      <div className="flex shrink-0 items-start gap-1 pb-3">
-        <Button variant="ghost" size="icon" className="-ml-2 shrink-0" aria-label="Các phiên" onClick={() => setDrawerOpen(true)}>
+      {/* Tiêu đề gọn kiểu app chat: menu (ngăn đoạn chat và các mục khác), tên đoạn chat, đoạn chat mới. */}
+      <div className="flex shrink-0 items-center gap-1 pb-2">
+        <Button variant="ghost" size="icon" className="-ml-2 shrink-0 lg:hidden" aria-label="Các phiên" onClick={() => setDrawerOpen(true)}>
           <Menu className="size-5" />
         </Button>
         <div className="min-w-0 flex-1">
           {/* Tên phiên; bấm để đổi tên (phiên chưa có thì chưa đổi được, gửi tin đầu máy chủ tự đặt tên). */}
-          <button type="button" className="block max-w-full truncate text-left text-xl font-bold" disabled={!session} onClick={() => setRenaming(true)} title="Bấm để đổi tên phiên">
+          <button type="button" className="block max-w-full truncate text-left text-base font-semibold" disabled={!session} onClick={() => setRenaming(true)} title="Bấm để đổi tên phiên">
             {session ? sessionTitle(session) : 'Trợ lý'}
           </button>
-          <p className="text-sm text-muted-foreground">{status.data ? `Tháng này ${formatUsd(status.data.month_usd)}` : ' '}</p>
         </div>
         <div className="flex shrink-0 gap-1">
-          <Button variant="ghost" size="icon" aria-label="Tìm" onClick={() => navigate('/tim')}>
-            <Search className="size-5" />
+          <Button variant="ghost" size="icon" aria-label="Đoạn chat mới" disabled={newSession.isPending} onClick={() => newSession.mutate()}>
+            {newSession.isPending ? <Loader2 className="size-5 animate-spin" /> : <SquarePen className="size-5" />}
           </Button>
           {session && (
             <Button variant="ghost" size="icon" aria-label="Menu phiên" onClick={() => setMenuOpen(true)}>
@@ -313,15 +313,17 @@ function ChatView({ sessionId }: { sessionId: number | null }) {
         {today.isError && !missing && <ErrorState error={today.error} onRetry={() => void today.refetch()} />}
 
         {today.isSuccess && messages.length === 0 && !turn && (
-          <section className="flex flex-col items-center gap-3 rounded-2xl border bg-card px-5 py-8 text-center">
-            <AppMark className="size-14" />
-            <p className="text-sm text-muted-foreground">Nhắn một câu là em ghi, tra, nhắc. Gõ @ để gọi thêm một đoạn chat khác vào.</p>
+          <section className="my-auto flex flex-col items-center gap-4 px-2 py-8 text-center">
+            <AppMark className="size-12" />
+            <h2 className="text-2xl font-semibold">Hôm nay em giúp gì được?</h2>
+            <p className="text-sm text-muted-foreground">Hỏi gì cũng được, hoặc nhờ em tra lịch, thư, việc, nhắc việc. Gõ @ để gọi thêm một đoạn chat khác vào.</p>
             <div className="flex flex-wrap justify-center gap-2">
               {SUGGESTIONS.map((text) => (
                 <Button
                   key={text}
-                  variant="secondary"
+                  variant="outline"
                   size="sm"
+                  className="rounded-full"
                   disabled={busy}
                   onClick={() =>
                     handleSend({
