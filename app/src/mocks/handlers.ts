@@ -4,6 +4,7 @@ import { mockDb } from '@/mocks/db'
 import { phase4Handlers } from '@/mocks/phase4-handlers'
 import { cryptoHandlers } from '@/mocks/crypto-handlers'
 import { stockHandlers } from '@/mocks/stock-handlers'
+import { agentHandlers } from '@/mocks/agent-handlers'
 import { planHandlers } from '@/mocks/plan-handlers'
 import type { ChatAction, ChatMessage } from '@/modules/chat/types/chat'
 import type { InboxMessage } from '@/modules/inbox/types/inbox'
@@ -224,6 +225,7 @@ mockBlobs.set(9101, new Blob([Uint8Array.from(atob(ZALO_QR), (c) => c.charCodeAt
 
 export const handlers = [
   ...planHandlers,
+  ...agentHandlers,
   ...calendarHandlers,
   ...stockHandlers,
   ...cryptoHandlers,

@@ -96,6 +96,28 @@ def create_job(session: Session, user_id: int, conversation_id: int | None, cont
     return serialize(job)
 
 
+def create_agent_job(
+    session: Session, user_id: int, conversation_id: int | None, request_text: str, context_note: str | None
+) -> dict:
+    """Việc của agent con (QĐ-76): lệnh là nhiệm vụ người dùng đã bấm duyệt khi tạo agent, không lấy từ chat."""
+    job = ClaudeJob(
+        user_id=user_id,
+        conversation_id=conversation_id,
+        request_text=request_text.strip()[:TEXT_MAX],
+        context_note=(context_note or "").strip()[:2000] or None,
+        status="queued",
+    )
+    session.add(job)
+    session.flush()
+    return serialize(job)
+
+
+def get_job_brief(session: Session, user_id: int, job_id: int) -> dict | None:
+    """Trạng thái một việc cho module khác (agent con xem lượt chạy trên VPS). Không có thì None."""
+    job = session.scalar(select(ClaudeJob).where(ClaudeJob.id == job_id, ClaudeJob.user_id == user_id))
+    return serialize(job) if job else None
+
+
 def _get(session: Session, user_id: int, job_id: int) -> ClaudeJob:
     job = session.scalar(select(ClaudeJob).where(ClaudeJob.id == job_id, ClaudeJob.user_id == user_id))
     if job is None:
@@ -108,7 +130,9 @@ def _waiting_job(session: Session, user_id: int, conversation_id: int | None) ->
     base = select(ClaudeJob).where(ClaudeJob.user_id == user_id, ClaudeJob.status == "waiting")
     job = None
     if conversation_id:
-        job = session.scalar(base.where(ClaudeJob.conversation_id == conversation_id).order_by(ClaudeJob.id.desc()))
+        job = session.scalar(
+            base.where(ClaudeJob.conversation_id == conversation_id).order_by(ClaudeJob.id.desc())
+        )
     job = job or session.scalar(base.order_by(ClaudeJob.id.desc()))
     if job is None:
         raise ValidationError("Claude không có câu hỏi nào đang chờ đại ca trả lời.")

@@ -73,6 +73,10 @@ def build_jobs() -> list[Job]:
     from app.modules.plan import jobs as plan_jobs
 
     jobs.append(Job("plan_morning_brief", 7501, DailyAt(6, 30), plan_jobs.send_morning_briefs))
+    # Agent con (QĐ-76): mỗi phút xét agent tới giờ chạy.
+    from app.modules.agent import jobs as agent_jobs
+
+    jobs.append(Job("run_due_agents", 7601, Every(timedelta(minutes=1)), agent_jobs.run_due_agents))
     if zalo_jobs is not None:
         # Ảnh, video, tệp của tin Zalo về R2 ngay (link CDN Zalo hết hạn sau vài giờ).
         jobs.append(Job("fetch_zalo_media", 7009, None, zalo_jobs.fetch_media_due))

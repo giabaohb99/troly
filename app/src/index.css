@@ -128,6 +128,13 @@
   html {
     -webkit-tap-highlight-color: transparent;
   }
+  /* Màn máy tính rộng: cỡ chữ gốc lớn dần theo bề ngang (16px ở 1280px, 20px từ khoảng 2000px). Mọi kích thước
+     tính bằng rem nên chữ, khoảng cách, cột chat cùng to theo, đỡ trống hai bên. Điện thoại giữ 16px. */
+  @media (min-width: 1280px) {
+    html {
+      font-size: clamp(16px, calc(8px + 0.6vw), 20px);
+    }
+  }
   /* Khung app cao đúng màn hình; chỉ vùng nội dung cuộn, không kéo dãn cả trang (lỗi trên S25+). */
   html,
   body {

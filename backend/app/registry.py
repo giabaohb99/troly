@@ -14,6 +14,7 @@ ENABLED_MODULES = [
     "calendar",
     "task",
     "plan",
+    "agent",
     "trip",
     "booking",
     "gym",

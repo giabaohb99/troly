@@ -17,6 +17,7 @@ import { queryKeys } from '@/shared/constants/query-keys'
 import { Toaster } from '@/shared/ui/sonner'
 import { deepLinkToRoute } from '@/shared/utils/deep-link'
 
+const AgentListPage = lazyPage(() => import('@/modules/agent/pages/agent-page').then((m) => m.AgentListPage))
 const PlanListPage = lazyPage(() => import('@/modules/plan/pages/plan-page').then((m) => m.PlanListPage))
 const PlanDetailPage = lazyPage(() => import('@/modules/plan/pages/plan-page').then((m) => m.PlanDetailPage))
 const ExpensePage = lazyPage(() => import('@/modules/expense/pages/expense-page').then((m) => m.ExpensePage))
@@ -131,6 +132,7 @@ export function App() {
               <Route element={<AppLayout />}>
                 <Route index element={<ChatPage />} />
                 <Route path="tim" element={<SearchPage />} />
+                <Route path="agent" element={<AgentListPage />} />
                 <Route path="ke-hoach" element={<PlanListPage />} />
                 <Route path="ke-hoach/:planId" element={<PlanDetailPage />} />
                 <Route path="chi-tieu" element={<FeatureGate flag="expense" fallback="/"><ExpensePage /></FeatureGate>} />
