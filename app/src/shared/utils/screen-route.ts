@@ -23,6 +23,11 @@ export function screenToRoute(screen: string, params: Record<string, string | nu
     case 'event_detail':
       if (!p.event_id) return '/lich'
       return p.occurrence_start ? `/lich/su-kien/${p.event_id}?lan=${encodeURIComponent(String(p.occurrence_start))}` : `/lich/su-kien/${p.event_id}`
+    // Kế hoạch (QĐ-75).
+    case 'plan_list':
+      return '/ke-hoach'
+    case 'plan_detail':
+      return p.plan_id ? `/ke-hoach/${p.plan_id}` : '/ke-hoach'
     case 'task_list':
       return '/lich?tab=viec'
     case 'task_detail':

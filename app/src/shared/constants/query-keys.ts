@@ -25,6 +25,12 @@ export const queryKeys = {
   search: {
     results: (q: string, types: string) => ['search', q, types] as const,
   },
+  // Kế hoạch (QĐ-75).
+  plan: {
+    all: ['plan'] as const,
+    list: ['plan', 'list'] as const,
+    detail: (id: number) => ['plan', 'detail', id] as const,
+  },
   memory: {
     profile: ['memory', 'profile'] as const,
   },

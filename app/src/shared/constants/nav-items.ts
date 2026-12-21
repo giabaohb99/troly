@@ -1,4 +1,4 @@
-import { BookOpen, CalendarDays, CandlestickChart, ChartColumn, Coins, Dumbbell, Inbox, MessageCircle, Route, Settings, Wallet, type LucideIcon } from 'lucide-react'
+import { BookOpen, CalendarDays, CandlestickChart, ChartColumn, Coins, Dumbbell, Inbox, MessageCircle, Route, Settings, Target, Wallet, type LucideIcon } from 'lucide-react'
 import type { Features } from '@/shared/hooks/use-features'
 
 // flag: mục chỉ hiện khi máy chủ bật cờ tính năng đó.
@@ -18,6 +18,7 @@ export const NAV_ITEMS: NavItem[] = [
 ]
 
 export const MORE_ITEMS: NavItem[] = [
+  { to: '/ke-hoach', label: 'Kế hoạch', icon: Target },
   { to: '/lich-trinh', label: 'Lịch trình', icon: Route },
   { to: '/sach', label: 'Kho sách', icon: BookOpen },
   { to: '/bao-cao', label: 'Báo cáo', icon: ChartColumn },

@@ -13,6 +13,7 @@ ENABLED_MODULES = [
     "inbox",
     "calendar",
     "task",
+    "plan",
     "trip",
     "booking",
     "gym",

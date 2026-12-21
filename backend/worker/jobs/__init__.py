@@ -69,6 +69,10 @@ def build_jobs() -> list[Job]:
         Job("disk_check", 7203, Every(timedelta(minutes=15)), disk.disk_check, run_on_start=True),
         Job("recover_stuck_items", 7204, Every(timedelta(minutes=5)), queue.recover_stuck_items),
     ]
+    # Kế hoạch (QĐ-75): bản tin sáng vào phiên Kế hoạch, không gọi AI.
+    from app.modules.plan import jobs as plan_jobs
+
+    jobs.append(Job("plan_morning_brief", 7501, DailyAt(6, 30), plan_jobs.send_morning_briefs))
     if zalo_jobs is not None:
         # Ảnh, video, tệp của tin Zalo về R2 ngay (link CDN Zalo hết hạn sau vài giờ).
         jobs.append(Job("fetch_zalo_media", 7009, None, zalo_jobs.fetch_media_due))

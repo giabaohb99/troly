@@ -4,6 +4,7 @@ import { mockDb } from '@/mocks/db'
 import { phase4Handlers } from '@/mocks/phase4-handlers'
 import { cryptoHandlers } from '@/mocks/crypto-handlers'
 import { stockHandlers } from '@/mocks/stock-handlers'
+import { planHandlers } from '@/mocks/plan-handlers'
 import type { ChatAction, ChatMessage } from '@/modules/chat/types/chat'
 import type { InboxMessage } from '@/modules/inbox/types/inbox'
 import { parseMoney } from '@/shared/utils/format'
@@ -222,6 +223,7 @@ mockFiles.set(9101, { id: 9101, name: 'so-do-van-phong.png', mime: 'image/png', 
 mockBlobs.set(9101, new Blob([Uint8Array.from(atob(ZALO_QR), (c) => c.charCodeAt(0))], { type: 'image/png' }))
 
 export const handlers = [
+  ...planHandlers,
   ...calendarHandlers,
   ...stockHandlers,
   ...cryptoHandlers,

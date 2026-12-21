@@ -11,6 +11,7 @@ Mọi tài liệu của dự án nằm trong thư mục này, chia theo mảng. 
 | | [11-co-so-du-lieu.md](10-backend/11-co-so-du-lieu.md) | Cơ sở dữ liệu | agent kiến trúc | Bản 3 |
 | | [12-api.md](10-backend/12-api.md) | API | agent kiến trúc | Bản 3 |
 | `20-ai/` | [20-bo-nao-ai.md](20-ai/20-bo-nao-ai.md) | Bộ não AI | agent AI | Bản 3 |
+| | [21-ke-hoach.md](20-ai/21-ke-hoach.md) | Kế hoạch: mốc, việc, công cụ chat, bản tin sáng (QĐ-75) | điều phối | Bản 1 |
 | `30-app/` | [30-app-android.md](30-app/30-app-android.md) | App Android | agent app Android | Bản 3 |
 | | [31-giao-dien.md](30-app/31-giao-dien.md) | Giao diện | agent app Android | Bản 3 |
 | `40-google/` | [40-tich-hop-google.md](40-google/40-tich-hop-google.md) | Tích hợp Google | agent Google | Bản 3 |
