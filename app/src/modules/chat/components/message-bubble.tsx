@@ -37,7 +37,8 @@ export function MessageBubble({ messageId, role, text, model, citations, attachm
         <div
           title={modelLabel ?? undefined}
           className={cn(
-            'min-w-0 text-[15px] leading-relaxed whitespace-pre-wrap break-words',
+            // Chữ 16 px, dòng thoáng cho dễ đọc trên điện thoại.
+            'min-w-0 text-base leading-7 whitespace-pre-wrap break-words',
             // Tin người dùng: bong bóng xám nhạt bên phải. Trả lời của trợ lý: chữ trơn, không khung.
             role === 'user' ? 'max-w-[85%] rounded-3xl bg-secondary px-4 py-2.5 text-foreground' : 'w-full px-1',
           )}

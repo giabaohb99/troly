@@ -159,7 +159,7 @@ export function Composer({ busy, draft, onDraftChange, onSend, incoming, onIncom
   }
 
   return (
-    <form onSubmit={handleSubmit} className="-mx-4 shrink-0 bg-background px-4 pt-1 pb-[max(env(safe-area-inset-bottom),0.75rem)]">
+    <form onSubmit={handleSubmit} className="-mx-4 shrink-0 bg-background px-4 pt-1 pb-[max(env(safe-area-inset-bottom),0.75rem)] lg:mx-0 lg:px-6 lg:pb-5">
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-2">
         {files.length > 0 && (
           <div className="flex gap-2 overflow-x-auto pb-1">

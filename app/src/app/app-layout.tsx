@@ -61,12 +61,14 @@ export function AppLayout() {
         </details>
         <RecentChats />
       </aside>
-      <main className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+      <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain">
         <div
           className={cn(
             'mx-auto flex w-full max-w-lg flex-1 flex-col px-4 pt-[max(env(safe-area-inset-top),1rem)] lg:max-w-3xl lg:pb-6',
             isChat || isFrame ? 'min-h-0' : 'pb-24',
             isFrame && 'lg:max-w-none',
+            // Màn Trợ lý trên máy tính kiểu app Claude: tiêu đề và vùng cuộn trải hết bề ngang, màn chat tự canh cột chữ.
+            isAssistant && 'lg:max-w-none lg:px-0 lg:pt-0 lg:pb-0',
             isWide && 'lg:max-w-6xl',
           )}
         >

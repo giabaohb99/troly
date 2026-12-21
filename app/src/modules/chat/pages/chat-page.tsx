@@ -247,7 +247,7 @@ function ChatView({ sessionId }: { sessionId: number | null }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col" onPointerDown={stopSpeaking}>
       {/* Tiêu đề gọn kiểu app chat: menu (ngăn đoạn chat và các mục khác), tên đoạn chat, đoạn chat mới. */}
-      <div className="flex shrink-0 items-center gap-1 pb-2">
+      <div className="flex shrink-0 items-center gap-1 pb-2 lg:px-5 lg:py-2.5">
         <Button variant="ghost" size="icon" className="-ml-2 shrink-0 lg:hidden" aria-label="Các phiên" onClick={() => setDrawerOpen(true)}>
           <Menu className="size-5" />
         </Button>
@@ -293,8 +293,10 @@ function ChatView({ sessionId }: { sessionId: number | null }) {
           atBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120
           if (el.scrollTop < 240) void loadOlder()
         }}
-        className="-mx-4 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 pb-4"
+        className="-mx-4 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 pb-4 lg:mx-0 lg:px-6"
       >
+        {/* Vùng cuộn rộng hết màn (thanh cuộn ở mép phải), chữ nằm trong một cột giữa rộng vừa đọc. */}
+        <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4">
         {olderPages.loading && (
           <div className="flex justify-center py-1 text-muted-foreground" role="status" aria-label="Đang tải tin cũ">
             <Loader2 className="size-4 animate-spin" />
@@ -393,6 +395,7 @@ function ChatView({ sessionId }: { sessionId: number | null }) {
             </>
           )}
           <div ref={bottomRef} />
+        </div>
         </div>
       </div>
 
