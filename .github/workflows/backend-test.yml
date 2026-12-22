@@ -51,7 +51,9 @@ jobs:
         run: $T run --rm test pytest -m "not ai_eval"
 
       - name: Kiểm lỗ hổng phụ thuộc
-        run: docker run --rm troly-backend:dev pip-audit --skip-editable
+        # CVE-2026-137940 (Pillow <= 13.0.0, chưa có bản vá): chỉ sập khi dùng ImageMath, kho và thư viện không gọi tới.
+        # Có bản Pillow vá thì gỡ --ignore-vuln (QĐ-79).
+        run: docker run --rm troly-backend:dev pip-audit --skip-editable --ignore-vuln CVE-2026-137940
 
       - name: Dựng ảnh chạy thật (đích prod)
         run: docker build --target prod -t troly-backend:ci backend
