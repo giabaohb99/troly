@@ -35,6 +35,9 @@ def test_finds_note_unaccented_with_open_button(db, user, conv):
     button = out.actions[0]
     assert button["type"] == "open_screen" and "id" not in button and button["label"].startswith("Mở")
     assert out.contains_third_party is False
+    # Tra cứu để làm việc khác thì không gắn nút mở kết quả vào câu trả lời.
+    quiet = _run(ctx, query="ho so visa", show_buttons=False)
+    assert quiet.result["items"] and quiet.actions == []
 
 
 def test_skips_current_conversation_messages(db, user, conv):

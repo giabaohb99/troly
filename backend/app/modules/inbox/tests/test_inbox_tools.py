@@ -60,6 +60,7 @@ def test_list_today_wraps_text_as_untrusted(ctx, db, user):
     assert {i["sender"] for i in out.result["items"]} == {"Mẹ", "Lan"}
     item = next(i for i in out.result["items"] if i["sender"] == "Mẹ")
     assert "text" not in item and "0901234567" not in item["du_lieu_ngoai"]["text"]
+    assert item["conversation_key"] and item["minh_gui"] is False  # khóa để trả lời đúng cuộc trò chuyện
     assert out.actions[0]["screen"] == "inbox"
 
 

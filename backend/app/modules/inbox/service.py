@@ -495,6 +495,7 @@ def list_messages_for_ai(
             "conversation_key": m.conversation_key,
             "conversation_title": mask_phone(m.conversation_title),
             "is_group": m.is_group,
+            "is_self": m.is_self,
             "posted_at": m.posted_at,
             "subject": mask_phone(m.subject) if m.subject else None,  # Email (QĐ-43)
             "text": mask_phone(m.text[:AI_TEXT_MAX]),

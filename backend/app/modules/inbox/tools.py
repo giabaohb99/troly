@@ -66,6 +66,8 @@ def _item(m: dict, tz: str) -> dict:
         "id": m["id"],
         "app": m["app"],
         "sender": m["sender"],
+        "minh_gui": m["is_self"],  # tin chính người dùng gửi đi
+        "conversation_key": m["conversation_key"],
         "conversation_title": m["conversation_title"],
         "is_group": m["is_group"],
         "posted_at": clock.to_local(m["posted_at"], tz).strftime("%H:%M %d/%m"),

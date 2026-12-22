@@ -22,6 +22,11 @@ class SearchInput(BaseModel):
     from_date: date | None = Field(description="Từ ngày (tính cả ngày này); null là không giới hạn")
     to_date: date | None = Field(description="Tới ngày (tính cả ngày này); null là không giới hạn")
     limit: int | None = Field(description="Số kết quả tối đa, mặc định 10, tối đa 20")
+    show_buttons: bool = Field(
+        default=True,
+        description="true: người dùng muốn tìm, mở lại chính các kết quả này, app gắn nút mở. "
+        "false: chỉ tra cứu để làm việc khác (tìm người nhận, tìm bối cảnh), không gắn nút",
+    )
 
 
 def run_search(ctx: ToolContext, data: SearchInput) -> ToolOutput:
@@ -55,7 +60,7 @@ def run_search(ctx: ToolContext, data: SearchInput) -> ToolOutput:
             if item["source"] == "inbox":
                 item["du_lieu_ngoai"] = {"snippet": item.pop("snippet")}
     actions = []
-    for h in hits[:MAX_BUTTONS]:
+    for h in hits[:MAX_BUTTONS] if data.show_buttons else []:
         button = {k: v for k, v in h["open"].items() if k != "id"}
         button["label"] = f"Mở {h['title']}"[:60]
         actions.append(button)

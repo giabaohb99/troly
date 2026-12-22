@@ -14,10 +14,32 @@ from app.ai.schemas import ToolContext, ToolOutput, ToolSpec
 from app.modules.zalo import service
 
 
+class FindZaloContactInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(description="Tên người hoặc nhóm Zalo người dùng nói; gõ không dấu vẫn ra")
+
+
+def run_find_contact(ctx: ToolContext, data: FindZaloContactInput) -> ToolOutput:
+    hits = service.find_contacts(ctx.session, ctx.user, data.name)
+    items = [
+        {
+            "conversation_key": h["conversation_key"],
+            "ten": h["name"],
+            "loai": "nhom" if h["conversation_key"].startswith("zalo:g:") else "nguoi",
+            "da_nhan_tin": h["in_inbox"],
+        }
+        for h in hits
+    ]
+    result: dict = {"items": items}
+    if not items:
+        result["ghi_chu"] = "Không có ai tên này trong danh bạ Zalo và hộp tin; hỏi lại tên hiển thị trên Zalo."
+    return ToolOutput(result=result, contains_third_party=bool(items))
+
+
 class SendZaloInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     conversation_key: str = Field(
-        description="Khóa cuộc trò chuyện Zalo lấy từ list_inbox (zalo:u:<id> người, zalo:g:<id> nhóm); không đoán"
+        description="Khóa cuộc trò chuyện Zalo lấy từ find_zalo_contact (zalo:u:<id> người, zalo:g:<id> nhóm); không đoán"
     )
     text: str = Field(description="Nội dung tin, đúng lời người dùng muốn gửi, ngắn gọn")
 
@@ -59,11 +81,24 @@ TOOLS = [
         label="Đang soạn tin Zalo",
         description=(
             "Soạn tin Zalo gửi thay người dùng tới một người hoặc nhóm; luôn tạo thẻ duyệt, tin chỉ đi khi người dùng "
-            "bấm Duyệt. Chỉ dùng khi người dùng nhờ gửi, nhắn, trả lời qua Zalo. Lấy conversation_key bằng list_inbox "
-            "(app zalo) trước; không thấy người nhận thì hỏi lại, không đoán."
+            "bấm Duyệt. Chỉ dùng khi người dùng nhờ gửi, nhắn, trả lời qua Zalo. Lấy conversation_key bằng "
+            "find_zalo_contact trước. Đúng một người khớp và đã rõ ý cần nhắn thì gọi luôn, không hỏi xác nhận bằng "
+            "lời vì thẻ chính là bước xác nhận; nhiều người khớp thì hỏi chọn ai, không thấy thì hỏi lại, không đoán."
         ),
         input_model=SendZaloInput,
         run=run_send_zalo,
+        phase=5,
+    ),
+    ToolSpec(
+        name="find_zalo_contact",
+        label="Đang tìm người nhận Zalo",
+        description=(
+            "Tìm người hoặc nhóm trong danh bạ Zalo theo tên, trả conversation_key để gửi bằng send_zalo_message. "
+            "Gọi ngay khi người dùng nhờ nhắn Zalo cho ai đó; không dùng list_inbox hay search_everything để tìm "
+            "người nhận."
+        ),
+        input_model=FindZaloContactInput,
+        run=run_find_contact,
         phase=5,
     ),
 ]

@@ -289,6 +289,21 @@ def is_bridge_duplicate(session: Session, user_id: int, body: str, at: datetime)
     )
 
 
+def real_threads(session: Session, user_id: int) -> dict[str, str]:
+    """Khóa thật (`zalo:u:`, `zalo:g:`) của các cuộc đã có trong hộp tin, kèm tên cuộc."""
+    rows = session.execute(
+        select(InboxMessage.conversation_key, func.max(InboxMessage.conversation_title))
+        .where(
+            InboxMessage.user_id == user_id,
+            InboxMessage.app == APP,
+            InboxMessage.conversation_key.like("zalo:%"),
+            InboxMessage.conversation_title.is_not(None),
+        )
+        .group_by(InboxMessage.conversation_key)
+    )
+    return {r[0]: r[1] for r in rows}
+
+
 def last_title(session: Session, user_id: int, key: str) -> str | None:
     return session.scalar(
         select(InboxMessage.conversation_title)

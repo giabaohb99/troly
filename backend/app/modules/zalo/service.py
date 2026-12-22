@@ -190,6 +190,28 @@ def _fold_name(name: str | None) -> str:
     return fold(name or "").strip()
 
 
+def find_contacts(session: Session, user: UserContext, name: str, limit: int = 10) -> list[dict]:
+    """Người, nhóm nhắn được theo tên: danh bạ Zalo cộng các cuộc đã có trong hộp tin (gồm người lạ). Gõ không dấu
+    vẫn ra; có tên khớp hẳn thì chỉ trả các tên đó, không thì mọi tên có đủ các chữ."""
+    want = _fold_name(name)
+    if not want:
+        return []
+    known = inbox_zalo.real_threads(session, user.user_id)
+    names = {**known, **{c["conversation_key"]: c["name"] for c in contacts(user) if c.get("name")}}
+    folded = {key: _fold_name(title) for key, title in names.items()}
+    hits = [k for k, f in folded.items() if f == want] or [
+        k for k, f in folded.items() if set(want.split()) <= set(f.split())
+    ]
+    hits.sort(key=lambda k: k not in known)  # người đã từng nhắn lên trước
+    return [{"conversation_key": k, "name": names[k], "in_inbox": k in known} for k in hits[:limit]]
+
+
+def _recipient_name(session: Session, user: UserContext, key: str) -> str | None:
+    """Tên người nhận ghi trên thẻ duyệt; chưa có trong hộp tin thì hỏi danh bạ Zalo."""
+    title = inbox_zalo.last_title(session, user.user_id, key)
+    return title or next((c["name"] for c in contacts(user) if c["conversation_key"] == key and c.get("name")), None)
+
+
 def _match_contact(items: list[dict], title: str | None, is_group: bool | None) -> dict | None:
     want = _fold_name(title)
     if not want:
@@ -329,9 +351,9 @@ def request_send(
     if not text:
         raise ValidationError(fields={"text": "Nhập nội dung tin."})
     key = inbox_zalo.conversation_key(thread_id, thread_type)
-    to = inbox_zalo.last_title(session, user.user_id, key) or (
-        "Nhóm Zalo" if thread_type == "group" else "Zalo"
-    )
+    to = _recipient_name(session, user, key)
+    if to is None:  # không ra thẻ "gửi tới Zalo" chung chung, người dùng không biết mình duyệt gửi cho ai
+        raise ValidationError(fields={"conversation_key": "Không thấy người hoặc nhóm này trong Zalo."})
     pending = chat_service.create_pending_action(
         session,
         user.user_id,
